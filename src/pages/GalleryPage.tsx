@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useLocalizedNavigate } from '@sudobility/characterbuilder_ui';
 import { useCharacters, useGenerations } from '@sudobility/characterbuilder_client';
-import type { FaceSpec } from '@sudobility/characterbuilder_types';
+import type { CharacterSpec } from '@sudobility/characterbuilder_types';
 import { ImageTile } from '@sudobility/characterbuilder_ui';
 import { LazyFlatList } from '@sudobility/components';
 import { Button, Heading, Spinner, Text } from '../ui';
@@ -10,7 +10,7 @@ interface GalleryImage {
   imageId: string;
   characterId: string | null;
   role: string | null;
-  spec: FaceSpec | undefined;
+  spec: CharacterSpec | undefined;
 }
 
 // The image's own character link (set when a headshot is named or generated as a

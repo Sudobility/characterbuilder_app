@@ -8,11 +8,18 @@ import {
   useGeneration,
 } from '@sudobility/characterbuilder_client';
 import {
+  ANIMAL_SIZES,
   SEXES,
+  animalBreeds,
+  isAnimalKind,
   visualStyleGroups,
+  type AnimalDemographics,
+  type AnimalSpecies,
+  type CharacterKind,
   type Demographics,
   type FaceSpec,
 } from '@sudobility/characterbuilder_types';
+import { IMPLEMENTED_ANIMAL_SPECIES } from '@sudobility/characterbuilder_lib';
 import { usePaywall } from '../features/credits/PaywallDialog';
 import { AncestryPicker, pathForAncestry, pathLabel } from '@sudobility/characterbuilder_ui';
 import { ImageTile } from '@sudobility/characterbuilder_ui';
@@ -44,6 +51,14 @@ const LOOK_OPTIONS = [LOOK_ANY, ...Array.from({ length: 10 }, (_, i) => String(i
 const SEX_ANY = 'Any';
 const SEX_OPTIONS = [SEX_ANY, ...SEXES];
 const COUNTS = Array.from({ length: 10 }, (_, i) => String(i + 1));
+const ANY = 'Any';
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+// Kind picker: Human plus every animal species that has a full implementation.
+const KIND_OPTIONS: { value: CharacterKind; label: string }[] = [
+  { value: 'human', label: 'Human' },
+  ...IMPLEMENTED_ANIMAL_SPECIES.map((s) => ({ value: s, label: cap(s) })),
+];
+const SIZE_OPTIONS = [ANY, ...ANIMAL_SIZES];
 const ART_STYLES = visualStyleGroups.flatMap((g) => g.styles);
 
 // When a photo is uploaded and "Create lookalike" is on, the photo is sent to the
@@ -97,8 +112,12 @@ export function SimpleGeneratePage() {
   // the 'style' screen (the last step).
   const [step, setStep] = useState<'prompt' | 'essentials' | 'style'>('prompt');
   const [prompt, setPrompt] = useState('');
+  // Human or an animal species. Drives describe/analyze/generate + which
+  // essentials show (humans get sex/ancestry/look; animals get breed/size).
+  const [kind, setKind] = useState<CharacterKind>('human');
+  const animal = isAnimalKind(kind);
   // Traits read from the prompt (describe on Continue) and/or an uploaded photo.
-  const [inferredSpec, setInferredSpec] = useState<FaceSpec>({});
+  const [inferredSpec, setInferredSpec] = useState<Record<string, unknown>>({});
   // An uploaded headshot (downscaled data URL) and whether to generate a lookalike
   // of it. With `lookalike` on, the photo is sent as a reference image so results
   // keep that person's identity, changing only the traits the prompt describes.
@@ -110,6 +129,9 @@ export function SimpleGeneratePage() {
   const [age, setAge] = useState('');
   const [sex, setSex] = useState<string>(SEX_ANY);
   const [ancestryPath, setAncestryPath] = useState<string[]>([]);
+  // Animal essentials.
+  const [breed, setBreed] = useState<string>(ANY);
+  const [size, setSize] = useState<string>(ANY);
   const [look, setLook] = useState('7');
   const [artStyle, setArtStyle] = useState('naturalistic');
   const [styleGroupId, setStyleGroupId] = useState(
@@ -131,7 +153,13 @@ export function SimpleGeneratePage() {
 
   const busy = describe.isPending || generate.isPending || jobActive;
 
-  const demographicsFrom = (): Demographics => {
+  const demographicsFrom = (): Demographics | AnimalDemographics => {
+    if (animal) {
+      const demo: AnimalDemographics = { species: kind as AnimalSpecies };
+      if (breed !== ANY) demo.breed = breed;
+      if (size !== ANY) demo.size = size as AnimalDemographics['size'];
+      return demo;
+    }
     const demographics: Demographics = {};
     const primary = pathLabel(ancestryPath);
     if (primary) demographics.subPopulation = primary;
@@ -141,10 +169,15 @@ export function SimpleGeneratePage() {
   // Reflect read traits (from the prompt or a photo) in the visible essentials, so
   // the user sees and can adjust what was inferred. Only overwrites a control when
   // the read traits actually name it; silence leaves it as the user left it.
-  const prefillEssentials = (spec: FaceSpec) => {
+  const prefillEssentials = (raw: Record<string, unknown>) => {
+    if (typeof raw.ageYears === 'number') setAge(String(raw.ageYears));
+    if (animal) {
+      if (typeof raw.size === 'string') setSize(raw.size);
+      return;
+    }
+    const spec = raw as FaceSpec;
     if (spec.sex) setSex(spec.sex);
-    if (typeof spec.ageYears === 'number') setAge(String(spec.ageYears));
-    else if (spec.ageBand && AGE_BAND_MID[spec.ageBand])
+    if (typeof spec.ageYears !== 'number' && spec.ageBand && AGE_BAND_MID[spec.ageBand])
       setAge(String(AGE_BAND_MID[spec.ageBand]));
     const ethPath = pathForAncestry(spec.ancestry, spec.ancestryNote);
     if (ethPath.length > 0) setAncestryPath(ethPath);
@@ -159,7 +192,7 @@ export function SimpleGeneratePage() {
     try {
       const image = await fileToDownscaledDataUrl(file);
       setPhotoDataUrl(image);
-      const { spec: read } = await analyze.mutateAsync({ image });
+      const { spec: read } = await analyze.mutateAsync({ image, kind });
       if (Object.keys(read).length === 0) {
         setPhotoError('No traits could be read from that photo, but you can still create a lookalike.');
         return;
@@ -186,10 +219,10 @@ export function SimpleGeneratePage() {
     // Advance when there's a prompt and/or an uploaded photo to work from.
     if ((!text && !photoDataUrl) || describe.isPending) return;
     if (text) {
-      let spec: FaceSpec = {};
+      let spec: Record<string, unknown> = {};
       try {
-        const res = await describe.mutateAsync({ description: text });
-        spec = res.spec;
+        const res = await describe.mutateAsync({ description: text, kind });
+        spec = res.spec as Record<string, unknown>;
       } catch {
         spec = {};
       }
@@ -211,11 +244,17 @@ export function SimpleGeneratePage() {
 
     // Start from the traits read on Continue; the essentials the user set
     // explicitly win over anything describe inferred.
-    const spec: FaceSpec = { ...inferredSpec };
-    if (sex !== SEX_ANY) spec.sex = sex as FaceSpec['sex'];
+    const spec: Record<string, unknown> = { ...inferredSpec };
     const ageYears = Number(age);
-    if (age.trim() && Number.isFinite(ageYears) && ageYears >= 1 && ageYears <= 120)
-      spec.ageYears = Math.round(ageYears);
+    const ageSet =
+      age.trim() && Number.isFinite(ageYears) && ageYears >= 1 && ageYears <= 120;
+    if (animal) {
+      if (ageSet) spec.ageYears = Math.round(ageYears);
+      if (size !== ANY) spec.size = size;
+    } else {
+      if (sex !== SEX_ANY) spec.sex = sex;
+      if (ageSet) spec.ageYears = Math.round(ageYears);
+    }
 
     // Generate — the hidden traits are cast by the API; the prompt goes to the
     // image model too. No character is created up front: the user names the
@@ -228,7 +267,8 @@ export function SimpleGeneratePage() {
     const description = useLookalike ? `${LOOKALIKE_CLAUSE} ${text}`.trim() : text;
     generate.mutate(
       {
-        spec,
+        kind,
+        spec: spec as never,
         description,
         ...(useLookalike ? { referenceImage: photoDataUrl } : {}),
         ...(Object.keys(demographics).length > 0 ? { demographics } : {}),
@@ -285,11 +325,33 @@ export function SimpleGeneratePage() {
           </CardHeader>
           <CardContent>
             <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1">
+                <Label>Character type</Label>
+                <Select
+                  value={kind}
+                  onValueChange={(v) => setKind(v as CharacterKind)}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {KIND_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <TextArea
                 value={prompt}
                 onChange={setPrompt}
                 rows={5}
-                placeholder="e.g. A weathered fisherman in his 60s with deep-set grey eyes, a broad crooked nose, a thick salt-and-pepper beard and sun-creased olive skin, looking out to sea."
+                placeholder={
+                  animal
+                    ? 'e.g. A fluffy tricolor corgi puppy with large erect ears, a short coat and a happy, alert expression, sitting on grass.'
+                    : 'e.g. A weathered fisherman in his 60s with deep-set grey eyes, a broad crooked nose, a thick salt-and-pepper beard and sun-creased olive skin, looking out to sea.'
+                }
               />
 
               <div className="flex flex-wrap items-center gap-3 border-t border-theme-border pt-3">
@@ -387,16 +449,33 @@ export function SimpleGeneratePage() {
                     onChange={(e) => setAge(e.target.value)}
                   />
                 </div>
-                <Field label="Sex" value={sex} options={SEX_OPTIONS} onChange={setSex} />
-                <Field label="Look (1–10)" value={look} options={LOOK_OPTIONS} onChange={setLook} />
+                {!animal && (
+                  <Field label="Sex" value={sex} options={SEX_OPTIONS} onChange={setSex} />
+                )}
+                {animal && (
+                  <>
+                    <Field
+                      label="Breed"
+                      value={breed}
+                      options={[ANY, ...animalBreeds(kind as AnimalSpecies).map((b) => b.key)]}
+                      onChange={setBreed}
+                    />
+                    <Field label="Size" value={size} options={SIZE_OPTIONS} onChange={setSize} />
+                  </>
+                )}
+                {!animal && (
+                  <Field label="Look (1–10)" value={look} options={LOOK_OPTIONS} onChange={setLook} />
+                )}
                 <Field label="Number of images" value={count} options={COUNTS} onChange={setCount} />
-                <div className="sm:col-span-2">
-                  <AncestryPicker label="Ethnicity" path={ancestryPath} onChange={setAncestryPath} />
-                  <Text as="p" size="xs" className="mt-1 text-theme-text-secondary">
-                    Optional. Pick a broad region and we'll draw a sub-population, or
-                    leave it to match your description.
-                  </Text>
-                </div>
+                {!animal && (
+                  <div className="sm:col-span-2">
+                    <AncestryPicker label="Ethnicity" path={ancestryPath} onChange={setAncestryPath} />
+                    <Text as="p" size="xs" className="mt-1 text-theme-text-secondary">
+                      Optional. Pick a broad region and we'll draw a sub-population, or
+                      leave it to match your description.
+                    </Text>
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center justify-between">

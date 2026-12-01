@@ -9,7 +9,7 @@ import {
   useImage,
   useUpdateCharacterImageNote,
 } from '@sudobility/characterbuilder_client';
-import type { FaceSpec } from '@sudobility/characterbuilder_types';
+import type { CharacterSpec, FaceSpec } from '@sudobility/characterbuilder_types';
 import { VariationPanel } from '@sudobility/characterbuilder_ui';
 import { FullBodyPanel } from '@sudobility/characterbuilder_ui';
 import { BreadcrumbBuilder } from '@sudobility/characterbuilder_ui';
@@ -33,7 +33,7 @@ export function PortraitPage() {
   const location = useLocation();
   const client = useCharacterBuilderClient();
 
-  const stateSpec = (location.state as { spec?: FaceSpec } | null)?.spec;
+  const stateSpec = (location.state as { spec?: CharacterSpec } | null)?.spec;
 
   // Resolve the image directly by id (spec + owning character) — independent of
   // the generation-history page, so an older headshot still resolves.
@@ -55,7 +55,8 @@ export function PortraitPage() {
     }
   };
 
-  const spec: FaceSpec = image?.spec ?? stateSpec ?? {};
+  const spec: CharacterSpec = image?.spec ?? stateSpec ?? {};
+  const kind = image?.kind ?? 'human';
   const ownerId = image?.characterId ?? null;
   const isFullBody = image?.shot === 'full-length';
   const { data: owner } = useCharacter(ownerId ?? undefined);
@@ -113,6 +114,7 @@ export function PortraitPage() {
     try {
       const character = await create.mutateAsync({
         name: trimmed,
+        kind,
         spec,
         previewImageId: imageId,
       });
@@ -192,16 +194,19 @@ export function PortraitPage() {
               </div>
             </CardContent>
           </Card>
-          {isFullBody ? (
-            // Already a full-body sheet: make another with just a clothing change,
-            // using THIS sheet as the reference so body + pose carry over.
-            <FullBodyPanel key={`reclothe-${imageId}`} sourceImageId={imageId} characterId={ownerId} baseSpec={spec} fromSheet />
-          ) : (
-            <>
-              <VariationPanel key={`var-${imageId}`} sourceImageId={imageId} characterId={ownerId} baseSpec={spec} />
-              <FullBodyPanel key={`body-${imageId}`} sourceImageId={imageId} characterId={ownerId} baseSpec={spec} />
-            </>
-          )}
+          {/* Variation / full-body panels are human-face tools; hide them for
+              animal characters (their sheet flow comes later). */}
+          {kind === 'human' &&
+            (isFullBody ? (
+              // Already a full-body sheet: make another with just a clothing change,
+              // using THIS sheet as the reference so body + pose carry over.
+              <FullBodyPanel key={`reclothe-${imageId}`} sourceImageId={imageId} characterId={ownerId} baseSpec={spec as FaceSpec} fromSheet />
+            ) : (
+              <>
+                <VariationPanel key={`var-${imageId}`} sourceImageId={imageId} characterId={ownerId} baseSpec={spec as FaceSpec} />
+                <FullBodyPanel key={`body-${imageId}`} sourceImageId={imageId} characterId={ownerId} baseSpec={spec as FaceSpec} />
+              </>
+            ))}
         </>
       ) : (
         // Loose candidate: name it to keep it as a character.

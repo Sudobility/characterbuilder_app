@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useLocalizedNavigate } from '@sudobility/characterbuilder_ui';
 import { LocalizedLink } from '@sudobility/characterbuilder_ui';
 import { useCharacters, useGenerations } from '@sudobility/characterbuilder_client';
-import type { FaceSpec, Generation } from '@sudobility/characterbuilder_types';
+import type { CharacterSpec, Generation } from '@sudobility/characterbuilder_types';
 import { ImageTile } from '@sudobility/characterbuilder_ui';
 import { LazyFlatList } from '@sudobility/components';
 import { Badge, Button, Card, CardContent, Heading, Spinner, Text } from '../ui';
@@ -52,7 +52,7 @@ export function JobHistoryPage() {
     });
     return m;
   }, [chars]);
-  const openImage = (imageId: string, spec: FaceSpec | undefined) =>
+  const openImage = (imageId: string, spec: CharacterSpec | undefined) =>
     navigate(`/portrait/${imageId}`, { state: { spec } });
 
   const items = data?.data ?? [];
@@ -103,7 +103,7 @@ function JobRow({
 }: {
   g: Generation;
   characterName: string | null;
-  onImage: (imageId: string, spec: FaceSpec | undefined) => void;
+  onImage: (imageId: string, spec: CharacterSpec | undefined) => void;
 }) {
   const status = STATUS[g.status] ?? STATUS.pending!;
   const active = g.status === 'pending' || g.status === 'running';

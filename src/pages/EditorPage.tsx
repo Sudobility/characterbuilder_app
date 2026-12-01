@@ -11,17 +11,25 @@ import {
   useUpdateCharacter,
 } from '@sudobility/characterbuilder_client';
 import {
+  composeAnimalPrompt,
   composePrompt,
-  FEATURE_GROUPS,
+  featureGroupsFor,
+  IMPLEMENTED_ANIMAL_SPECIES,
   useDraft,
   useDraftStore,
 } from '@sudobility/characterbuilder_lib';
 import {
+  ANIMAL_SIZES,
   EXPRESSIONS,
   HEALTH_STATES,
   IMAGE_SIZES,
   SHOTS,
+  animalBreeds,
+  isAnimalKind,
   visualStyleGroups,
+  type AnimalDemographics,
+  type AnimalSpecies,
+  type CharacterKind,
   type Demographics,
   type FaceSpec,
 } from '@sudobility/characterbuilder_types';
@@ -68,17 +76,14 @@ const lookValue = (conformity: number | undefined) =>
 // 'auto' = let the caster decide (Radix Select forbids an empty-string value).
 const HEALTH_OPTIONS = ['auto', ...HEALTH_STATES];
 
-// The editor is a wizard: one step per section, in order. The first step is the
-// free-text "describe", then every FEATURE_GROUP ("Who they are" first), then
-// "Art Style" and "Generate". You advance with Next; the tabs let you jump back to any step you
-// have already reached, but never skip ahead.
-const WIZARD_STEPS: { id: string; title: string }[] = [
-  { id: 'describe', title: 'Describe the character' },
-  ...FEATURE_GROUPS.map((g) => ({ id: g.id, title: g.title })),
-  { id: 'art-style', title: 'Art Style' },
-  { id: 'generate', title: 'Generate' },
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+// Character type picker: Human + every implemented animal species.
+const KIND_OPTIONS: { value: CharacterKind; label: string }[] = [
+  { value: 'human', label: 'Human' },
+  ...IMPLEMENTED_ANIMAL_SPECIES.map((s) => ({ value: s, label: cap(s) })),
 ];
-const LAST_STEP = WIZARD_STEPS.length - 1;
+const ANY = 'Any';
+const SIZE_OPTIONS = [ANY, ...ANIMAL_SIZES];
 
 function ParamSelect(props: {
   label: string;
@@ -115,6 +120,24 @@ export function EditorPage() {
   const params = useDraft((s) => s.params);
   const meta = useDraft((s) => s.meta);
   const characterId = useDraft((s) => s.characterId);
+  const kind = useDraft((s) => s.kind);
+  const animal = isAnimalKind(kind);
+
+  // The wizard steps are kind-driven: describe → each feature group for this kind
+  // → art style → generate. Switching kind re-derives them.
+  const groups = useMemo(() => featureGroupsFor(kind), [kind]);
+  const WIZARD_STEPS = useMemo(
+    () => [
+      { id: 'describe', title: 'Describe the character' },
+      ...groups.map((g) => ({ id: g.id, title: g.title })),
+      { id: 'art-style', title: 'Art Style' },
+      { id: 'generate', title: 'Generate' },
+    ],
+    [groups]
+  );
+  const LAST_STEP = WIZARD_STEPS.length - 1;
+  // The feature group whose `extra` slot hosts the demographic/breed picker.
+  const demoGroupId = animal ? 'animal-basics' : 'demographics';
 
   // Own the full content height so the step content scrolls in its own pane while
   // the Back/Next bar stays pinned to the bottom of the content area (above the
@@ -162,6 +185,9 @@ export function EditorPage() {
   const [ancestryPath, setAncestryPath] = useState<string[]>([]);
   const [mixEnabled, setMixEnabled] = useState<boolean>(false);
   const [ancestryPath2, setAncestryPath2] = useState<string[]>([]);
+  // Animal demographics: breed (phenotype overlay) + optional size override.
+  const [breed, setBreed] = useState<string>(ANY);
+  const [size, setSize] = useState<string>(ANY);
   const [description, setDescription] = useState<string>('');
   const [describeError, setDescribeError] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
@@ -196,13 +222,21 @@ export function EditorPage() {
   }, [id, character, store]);
 
   const set = useCallback(
-    (key: keyof FaceSpec, value: unknown) =>
-      store.getState().setFeature(key, value as never),
+    (key: string, value: unknown) => store.getState().setFeature(key, value),
     [store]
   );
 
   const count = Number(params.count ?? 1);
-  const prompt = useMemo(() => composePrompt(spec, params), [spec, params]);
+  const prompt = useMemo(
+    () =>
+      animal
+        ? composeAnimalPrompt(kind as AnimalSpecies, spec as Record<string, unknown>, {
+            pose: params.shot,
+            expression: params.expression,
+          })
+        : composePrompt(spec as FaceSpec, params),
+    [spec, params, animal, kind]
+  );
 
   // The demographics the Health / Sub-population controls describe (shared by
   // the generate flow and the describe-to-spec helper).
@@ -223,6 +257,18 @@ export function EditorPage() {
     return demographics;
   };
 
+  /** Animal demographics: the species plus optional breed/size overrides. */
+  const buildAnimalDemographics = (): AnimalDemographics => {
+    const demo: AnimalDemographics = { species: kind as AnimalSpecies };
+    if (breed !== ANY) demo.breed = breed;
+    if (size !== ANY) demo.size = size as AnimalDemographics['size'];
+    return demo;
+  };
+
+  /** The demographics object for the current kind (human or animal). */
+  const demographicsForKind = (): Demographics | AnimalDemographics =>
+    animal ? buildAnimalDemographics() : buildDemographics();
+
   /**
    * Leaving the describe step: if the user wrote a description, translate it to
    * structured traits and merge them over the draft (one undo step) BEFORE
@@ -235,13 +281,14 @@ export function EditorPage() {
     if (text && !describe.isPending) {
       setDescribeError(null);
       try {
+        const demo = demographicsForKind();
         const { spec: inferred } = await describe.mutateAsync({
           description: text,
-          ...(Object.keys(buildDemographics()).length > 0
-            ? { demographics: buildDemographics() }
-            : {}),
+          kind,
+          ...(Object.keys(demo).length > 0 ? { demographics: demo } : {}),
         });
-        if (Object.keys(inferred).length > 0) store.getState().mergeSpec(inferred);
+        if (Object.keys(inferred).length > 0)
+          store.getState().mergeSpec(inferred as Record<string, unknown>);
       } catch (e) {
         setDescribeError(
           e instanceof Error ? e.message : 'Could not read the description'
@@ -263,17 +310,17 @@ export function EditorPage() {
       // Keep the photo so it can be used as a lookalike reference, even if the
       // vision model reads no usable traits from it.
       setPhotoDataUrl(image);
+      const demo = demographicsForKind();
       const { spec: read } = await analyze.mutateAsync({
         image,
-        ...(Object.keys(buildDemographics()).length > 0
-          ? { demographics: buildDemographics() }
-          : {}),
+        kind,
+        ...(Object.keys(demo).length > 0 ? { demographics: demo } : {}),
       });
       if (Object.keys(read).length === 0) {
         setPhotoError('No traits could be read from that photo.');
         return;
       }
-      store.getState().mergeSpec(read);
+      store.getState().mergeSpec(read as Record<string, unknown>);
     } catch (e) {
       setPhotoError(e instanceof Error ? e.message : 'Could not read the photo');
     }
@@ -288,7 +335,7 @@ export function EditorPage() {
   const onGenerate = async () => {
     setError(null);
     setJobId(null);
-    const demographics = buildDemographics();
+    const demographics = demographicsForKind();
 
     // No up-front naming: a fresh /advanced run generates from the spec alone and
     // the images are named afterward (on the portrait screen). When editing a
@@ -309,7 +356,8 @@ export function EditorPage() {
 
     generate.mutate(
       {
-        spec,
+        kind,
+        spec: spec as never,
         params,
         ...(cid ? { characterId: cid } : {}),
         ...(Object.keys(demographics).length > 0 ? { demographics } : {}),
@@ -336,8 +384,8 @@ export function EditorPage() {
     if (job?.status === 'failed') setError(job.error ?? 'Generation failed');
   }, [job?.status, job?.error]);
 
-  const stepId = WIZARD_STEPS[step]!.id;
-  const group = FEATURE_GROUPS.find((g) => g.id === stepId);
+  const stepId = WIZARD_STEPS[Math.min(step, LAST_STEP)]!.id;
+  const group = groups.find((g) => g.id === stepId);
   const generating =
     generate.isPending || jobActive || update.isPending;
   const genLabel =
@@ -371,6 +419,24 @@ export function EditorPage() {
       </Text>
     </div>
   );
+
+  // App-owned control injected under the animal "Basics" group: breed + size.
+  const animalDemoExtra = animal ? (
+    <div className="flex flex-col gap-2 border-t border-theme-border pt-4">
+      <ParamSelect
+        label="Breed"
+        value={breed}
+        options={[ANY, ...animalBreeds(kind as AnimalSpecies).map((b) => b.key)]}
+        onChange={setBreed}
+      />
+      <ParamSelect label="Size" value={size} options={SIZE_OPTIONS} onChange={setSize} />
+      <Text as="p" size="xs" className="text-theme-text-secondary">
+        Breed steers the look; leave it on Any to draw a breed each image.
+      </Text>
+    </div>
+  ) : undefined;
+
+  const demoExtra = animal ? animalDemoExtra : ancestryExtra;
 
   return (
     <div className="flex h-full min-h-0 w-full flex-1 flex-col">
@@ -436,11 +502,21 @@ export function EditorPage() {
           </CardHeader>
           <CardContent>
             <div className="flex flex-col gap-3">
+              <ParamSelect
+                label="Character type"
+                value={kind}
+                options={KIND_OPTIONS.map((o) => o.value)}
+                onChange={(v) => store.getState().setKind(v as CharacterKind)}
+              />
               <TextArea
                 value={description}
                 onChange={setDescription}
                 rows={4}
-                placeholder="e.g. A weathered fisherman in his 60s with deep-set grey eyes, a broad crooked nose, thick salt-and-pepper beard and sun-creased olive skin."
+                placeholder={
+                  animal
+                    ? 'e.g. A fluffy tricolor corgi puppy with large erect ears and a short coat.'
+                    : 'e.g. A weathered fisherman in his 60s with deep-set grey eyes, a broad crooked nose, thick salt-and-pepper beard and sun-creased olive skin.'
+                }
               />
               {describeError && (
                 <Text as="span" size="sm" className="text-red-500">
@@ -513,7 +589,7 @@ export function EditorPage() {
           group={group}
           spec={spec}
           set={set}
-          extra={group.id === 'demographics' ? ancestryExtra : undefined}
+          extra={group.id === demoGroupId ? demoExtra : undefined}
         />
       )}
 
