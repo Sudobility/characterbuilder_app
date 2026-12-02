@@ -12,6 +12,7 @@ import {
   SEXES,
   animalBreeds,
   isAnimalKind,
+  isOtherAnimalKind,
   visualStyleGroups,
   type AnimalDemographics,
   type AnimalSpecies,
@@ -53,10 +54,14 @@ const SEX_OPTIONS = [SEX_ANY, ...SEXES];
 const COUNTS = Array.from({ length: 10 }, (_, i) => String(i + 1));
 const ANY = 'Any';
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-// Kind picker: Human plus every animal species that has a full implementation.
+// Kind picker: Human plus every animal species that has a full implementation,
+// ending with the open-ended "Other animal".
 const KIND_OPTIONS: { value: CharacterKind; label: string }[] = [
   { value: 'human', label: 'Human' },
-  ...IMPLEMENTED_ANIMAL_SPECIES.map((s) => ({ value: s, label: cap(s) })),
+  ...IMPLEMENTED_ANIMAL_SPECIES.map((s) => ({
+    value: s,
+    label: s === 'other' ? 'Other animal' : cap(s),
+  })),
 ];
 const SIZE_OPTIONS = [ANY, ...ANIMAL_SIZES];
 const ART_STYLES = visualStyleGroups.flatMap((g) => g.styles);
@@ -116,6 +121,7 @@ export function SimpleGeneratePage() {
   // essentials show (humans get sex/ancestry/look; animals get breed/size).
   const [kind, setKind] = useState<CharacterKind>('human');
   const animal = isAnimalKind(kind);
+  const isOther = isOtherAnimalKind(kind);
   // Traits read from the prompt (describe on Continue) and/or an uploaded photo.
   const [inferredSpec, setInferredSpec] = useState<Record<string, unknown>>({});
   // An uploaded headshot (downscaled data URL) and whether to generate a lookalike
@@ -132,6 +138,9 @@ export function SimpleGeneratePage() {
   // Animal essentials.
   const [breed, setBreed] = useState<string>(ANY);
   const [size, setSize] = useState<string>(ANY);
+  // Open-ended "Other animal": the user types the animal name (the description is
+  // the main prompt above).
+  const [animalName, setAnimalName] = useState('');
   const [look, setLook] = useState('7');
   const [artStyle, setArtStyle] = useState('naturalistic');
   const [styleGroupId, setStyleGroupId] = useState(
@@ -251,6 +260,7 @@ export function SimpleGeneratePage() {
     if (animal) {
       if (ageSet) spec.ageYears = Math.round(ageYears);
       if (size !== ANY) spec.size = size;
+      if (isOther && animalName.trim()) spec.animalName = animalName.trim();
     } else {
       if (sex !== SEX_ANY) spec.sex = sex;
       if (ageSet) spec.ageYears = Math.round(ageYears);
@@ -452,7 +462,22 @@ export function SimpleGeneratePage() {
                 {!animal && (
                   <Field label="Sex" value={sex} options={SEX_OPTIONS} onChange={setSex} />
                 )}
-                {animal && (
+                {animal && isOther && (
+                  <div className="flex flex-col gap-1 sm:col-span-2">
+                    <Label htmlFor="animal-name">Animal</Label>
+                    <Input
+                      id="animal-name"
+                      className="h-9"
+                      value={animalName}
+                      placeholder="e.g. axolotl, red panda, octopus"
+                      onChange={(e) => setAnimalName(e.target.value)}
+                    />
+                    <Text as="p" size="xs" className="text-theme-text-secondary">
+                      Name the animal; describe how it looks in the prompt above.
+                    </Text>
+                  </div>
+                )}
+                {animal && !isOther && (
                   <>
                     <Field
                       label="Breed"
@@ -460,8 +485,10 @@ export function SimpleGeneratePage() {
                       options={[ANY, ...animalBreeds(kind as AnimalSpecies).map((b) => b.key)]}
                       onChange={setBreed}
                     />
-                    <Field label="Size" value={size} options={SIZE_OPTIONS} onChange={setSize} />
                   </>
+                )}
+                {animal && (
+                  <Field label="Size" value={size} options={SIZE_OPTIONS} onChange={setSize} />
                 )}
                 {!animal && (
                   <Field label="Look (1–10)" value={look} options={LOOK_OPTIONS} onChange={setLook} />

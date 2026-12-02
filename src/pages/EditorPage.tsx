@@ -26,6 +26,7 @@ import {
   SHOTS,
   animalBreeds,
   isAnimalKind,
+  isOtherAnimalKind,
   visualStyleGroups,
   type AnimalDemographics,
   type AnimalSpecies,
@@ -77,10 +78,13 @@ const lookValue = (conformity: number | undefined) =>
 const HEALTH_OPTIONS = ['auto', ...HEALTH_STATES];
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-// Character type picker: Human + every implemented animal species.
+// Character type picker: Human + every implemented animal species + "Other animal".
 const KIND_OPTIONS: { value: CharacterKind; label: string }[] = [
   { value: 'human', label: 'Human' },
-  ...IMPLEMENTED_ANIMAL_SPECIES.map((s) => ({ value: s, label: cap(s) })),
+  ...IMPLEMENTED_ANIMAL_SPECIES.map((s) => ({
+    value: s,
+    label: s === 'other' ? 'Other animal' : cap(s),
+  })),
 ];
 const ANY = 'Any';
 const SIZE_OPTIONS = [ANY, ...ANIMAL_SIZES];
@@ -122,6 +126,7 @@ export function EditorPage() {
   const characterId = useDraft((s) => s.characterId);
   const kind = useDraft((s) => s.kind);
   const animal = isAnimalKind(kind);
+  const isOther = isOtherAnimalKind(kind);
 
   // The wizard steps are kind-driven: describe → each feature group for this kind
   // → art style → generate. Switching kind re-derives them.
@@ -421,17 +426,22 @@ export function EditorPage() {
   );
 
   // App-owned control injected under the animal "Basics" group: breed + size.
+  // The open-ended "Other animal" has no breeds, so it shows size only.
   const animalDemoExtra = animal ? (
     <div className="flex flex-col gap-2 border-t border-theme-border pt-4">
-      <ParamSelect
-        label="Breed"
-        value={breed}
-        options={[ANY, ...animalBreeds(kind as AnimalSpecies).map((b) => b.key)]}
-        onChange={setBreed}
-      />
+      {!isOther && (
+        <ParamSelect
+          label="Breed"
+          value={breed}
+          options={[ANY, ...animalBreeds(kind as AnimalSpecies).map((b) => b.key)]}
+          onChange={setBreed}
+        />
+      )}
       <ParamSelect label="Size" value={size} options={SIZE_OPTIONS} onChange={setSize} />
       <Text as="p" size="xs" className="text-theme-text-secondary">
-        Breed steers the look; leave it on Any to draw a breed each image.
+        {isOther
+          ? 'Name the animal and describe it in the fields above; size is optional.'
+          : 'Breed steers the look; leave it on Any to draw a breed each image.'}
       </Text>
     </div>
   ) : undefined;
