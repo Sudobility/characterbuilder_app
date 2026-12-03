@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { useLocalizedNavigate } from '@sudobility/characterbuilder_ui';
+import { useLocalizedNavigate } from '../routing';
 import {
   useCharacter,
   useCharacterImages,
   useRemoveCharacterImage,
   useUpdateCharacter,
 } from '@sudobility/characterbuilder_client';
-import { ImageTile } from '@sudobility/characterbuilder_ui';
-import { BreadcrumbBuilder } from '@sudobility/characterbuilder_ui';
+import { ConnectedImageTile as ImageTile } from '../components/ConnectedImageTile';
+import { BreadcrumbBuilder } from '../routing';
 import { Button, Card, CardContent, Heading, Input, Label, Spinner, Text } from '../ui';
 
 /**

@@ -33,5 +33,83 @@
     "generate": "Generate",
     "remove": "Remove",
     "download": "Download"
+  },
+  "imageTile": {
+    "selected": "Selected",
+    "select": "Select image",
+    "view": "View image",
+    "download": "Download image",
+    "unavailable": "unavailable"
+  },
+  "variation": {
+    "heading": "Generate variations",
+    "blurb": "Change what a person can change — age, build, hair, grooming, skin tone — and we'll make a new headshot of the same face. Bone structure stays fixed.",
+    "ageLabel": "Age (years)",
+    "keepPlaceholder": "Keep",
+    "bigAgeJumpHelp": "Large age change — generated from the traits (not pinned to the original photo) so the age can move.",
+    "countLabel": "Number of images",
+    "imageNoteLabel": "Image note",
+    "imageNotePlaceholder": "What changed in this variation",
+    "imageNoteHelp": "Suggested from the changed traits; you can edit it.",
+    "additionalPromptLabel": "Additional Prompt",
+    "additionalPromptPlaceholder": "Extra details for the image generator",
+    "resultsTitle": "New variations (added to this character):",
+    "resultAlt": "variation",
+    "status": {
+      "enqueuing": "Enqueuing…",
+      "rendering": "Rendering…",
+      "queued": "Queued…"
+    },
+    "generate_one": "Generate {{count}} variation ({{count}} credit)",
+    "generate_other": "Generate {{count}} variations ({{count}} credits)",
+    "error": {
+      "insufficient": "Not enough credits (need {{required}}, have {{balance}})."
+    },
+    "note": {
+      "age": "At {{age}} years old",
+      "trait": "{{value}} {{trait}}"
+    },
+    "field": {
+      "hairLength": "Hair length",
+      "hairStyle": "Hair style",
+      "hairTexture": "Hair texture (curl)",
+      "hairColor": "Hair color",
+      "hairDensity": "Hair thickness",
+      "greying": "Greying",
+      "facialHair": "Facial hair",
+      "facialHairDensity": "Facial hair density",
+      "skinTone": "Skin tone",
+      "build": "Build"
+    }
+  },
+  "fullBody": {
+    "heading": {
+      "new": "Full-body character sheet",
+      "reclothe": "New sheet — change clothing"
+    },
+    "blurb": {
+      "new": "Make a full-body character sheet of this person — front, side and back views on one plain-background sheet. Describe what you want, mostly the clothing. Their face and build stay the same.",
+      "reclothe": "Generate another character sheet of this person with different clothing — the face, body and pose stay the same. Describe the outfit and/or upload clothing photos."
+    },
+    "instructionsLabel": "Instructions (clothing, pose, setting)",
+    "instructionsPlaceholder": "e.g. \"a tailored navy suit with brown leather shoes, standing against a plain studio backdrop\"",
+    "clothingLabel": "Clothing photos (optional)",
+    "clothingHelp": "Upload up to {{max}} images of the outfit to dress the character in.",
+    "clothingAlt": "clothing {{index}}",
+    "removePhoto": "Remove",
+    "addPhoto": "+ Add photo",
+    "countLabel": "Number of images",
+    "resultsTitle": "New character sheets (added to this character):",
+    "resultAlt": "full-body character sheet",
+    "status": {
+      "enqueuing": "Enqueuing…",
+      "rendering": "Rendering…",
+      "queued": "Queued…"
+    },
+    "generate_one": "Generate {{count}} character sheet ({{count}} credit)",
+    "generate_other": "Generate {{count}} character sheets ({{count}} credits)",
+    "error": {
+      "insufficient": "Not enough credits (need {{required}}, have {{balance}})."
+    }
   }
 }

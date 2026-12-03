@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { useLocalizedNavigate } from '@sudobility/characterbuilder_ui';
+import { useLocalizedNavigate } from '../routing';
 import { MasterListItem } from '@sudobility/components';
 import { MasterDetailPage } from '@sudobility/building_blocks';
 import { Heading, Text } from '../ui';

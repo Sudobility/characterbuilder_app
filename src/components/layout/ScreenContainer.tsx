@@ -9,12 +9,12 @@ import {
   type FooterConfig,
   type TopBarConfig,
 } from '@sudobility/building_blocks';
+import { LANGUAGE_CONFIGS } from '../../config/languages';
 import {
-  LANGUAGE_CONFIGS,
   LinkWrapper,
   useBreadcrumbs,
   useLocalizedNavigate,
-} from '@sudobility/characterbuilder_ui';
+} from '../../routing';
 import { APP_NAME, APP_VERSION, COMPANY_NAME, COPYRIGHT_YEAR } from '../../config';
 import { useAuth } from '../../auth/AuthContext';
 

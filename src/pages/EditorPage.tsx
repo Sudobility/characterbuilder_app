@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { useLocalizedNavigate } from '@sudobility/characterbuilder_ui';
-import { LocalizedLink } from '@sudobility/characterbuilder_ui';
+import { useLocalizedNavigate } from '../routing';
+import { LocalizedLink } from '../routing';
 import {
   useAnalyze,
   useCharacter,
@@ -37,12 +37,13 @@ import {
 import { isInsufficientCredits } from '@sudobility/characterbuilder_client';
 import { usePaywall } from '../features/credits/PaywallDialog';
 import { FaceSpecGroupCard } from '@sudobility/characterbuilder_ui';
-import { AncestryPicker, pathLabel } from '@sudobility/characterbuilder_ui';
-import { ImageTile } from '@sudobility/characterbuilder_ui';
+import { AncestryPicker } from '@sudobility/characterbuilder_ui';
+import { pathLabel } from '@sudobility/characterbuilder_lib';
+import { ConnectedImageTile as ImageTile } from '../components/ConnectedImageTile';
 import { GalleryPage } from './GalleryPage';
-import { BreadcrumbBuilder } from '@sudobility/characterbuilder_ui';
+import { BreadcrumbBuilder } from '../routing';
 import { useSetPageConfig } from '@sudobility/building_blocks';
-import { fileToDownscaledDataUrl } from '@sudobility/characterbuilder_ui';
+import { fileToDownscaledDataUrl } from '@sudobility/characterbuilder_lib';
 import {
   Button,
   Card,
@@ -408,7 +409,7 @@ export function EditorPage() {
   // demographic picker (+ optional second heritage for a mixed person).
   const ancestryExtra = (
     <div className="flex flex-col gap-2 border-t border-theme-border pt-4">
-      <AncestryPicker label="Demographic" path={ancestryPath} onChange={setAncestryPath} />
+      <AncestryPicker label="Demographic" path={ancestryPath} onChange={setAncestryPath} anyLabel="Any demographic" searchPlaceholder="Search country or region…" emptyMessage="No match" />
       <label className="flex items-center gap-2">
         <Checkbox checked={mixEnabled} onChange={setMixEnabled} />
         <Text as="span" size="sm">
@@ -416,7 +417,7 @@ export function EditorPage() {
         </Text>
       </label>
       {mixEnabled && (
-        <AncestryPicker label="Mixed with" path={ancestryPath2} onChange={setAncestryPath2} />
+        <AncestryPicker label="Mixed with" path={ancestryPath2} onChange={setAncestryPath2} anyLabel="Any demographic" searchPlaceholder="Search country or region…" emptyMessage="No match" />
       )}
       <Text as="p" size="xs" className="text-theme-text-secondary">
         Type to search, or pick a broad region — a region draws a random

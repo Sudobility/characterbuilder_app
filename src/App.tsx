@@ -1,11 +1,11 @@
 import { lazy, Suspense } from 'react';
-import { Outlet, Route, Routes } from 'react-router-dom';
+import { Outlet, Route, Routes, useParams } from 'react-router-dom';
 import { LanguageRedirect, LanguageValidator } from '@sudobility/components';
 import { useAuth } from './auth/AuthContext';
 import { ScreenContainer } from './components/layout/ScreenContainer';
 import { RequireSignIn } from './components/shell/RequireSignIn';
-import { LocalizedNavigate } from '@sudobility/characterbuilder_ui';
-import { DEFAULT_LANGUAGE, LANGUAGE_STORAGE_KEY, isLanguageSupported } from '@sudobility/characterbuilder_ui';
+import { LocalizedNavigate, WebNavigatorProvider } from './routing';
+import { DEFAULT_LANGUAGE, LANGUAGE_STORAGE_KEY, isLanguageSupported } from './config/languages';
 import { Spinner } from './ui';
 
 // Route-level code splitting: each page is a separate chunk, fetched on first
@@ -39,12 +39,15 @@ function PageFallback() {
 
 /** Adapts `ScreenContainer`'s children API to a layout-route element; the content area suspends per route. */
 function ScreenContainerLayout() {
+  const { lang } = useParams();
   return (
-    <ScreenContainer>
-      <Suspense fallback={<PageFallback />}>
-        <Outlet />
-      </Suspense>
-    </ScreenContainer>
+    <WebNavigatorProvider lang={lang ?? DEFAULT_LANGUAGE}>
+      <ScreenContainer>
+        <Suspense fallback={<PageFallback />}>
+          <Outlet />
+        </Suspense>
+      </ScreenContainer>
+    </WebNavigatorProvider>
   );
 }
 

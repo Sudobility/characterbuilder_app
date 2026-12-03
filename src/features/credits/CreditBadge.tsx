@@ -3,7 +3,7 @@
  * Its own subscriber of `useBalance` so reading it does not re-render the
  * surrounding chrome.
  */
-import { LocalizedLink as Link } from '@sudobility/characterbuilder_ui';
+import { LocalizedLink as Link } from '../../routing';
 import { useBalance } from '@sudobility/consumables_client';
 import { CreditBalanceBadge } from '@sudobility/consumables_pages';
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useLocalizedNavigate } from '@sudobility/characterbuilder_ui';
+import { useLocalizedNavigate } from '../routing';
 import {
   isInsufficientCredits,
   useAnalyze,
@@ -22,9 +22,10 @@ import {
 } from '@sudobility/characterbuilder_types';
 import { IMPLEMENTED_ANIMAL_SPECIES } from '@sudobility/characterbuilder_lib';
 import { usePaywall } from '../features/credits/PaywallDialog';
-import { AncestryPicker, pathForAncestry, pathLabel } from '@sudobility/characterbuilder_ui';
-import { ImageTile } from '@sudobility/characterbuilder_ui';
-import { fileToDownscaledDataUrl } from '@sudobility/characterbuilder_ui';
+import { AncestryPicker } from '@sudobility/characterbuilder_ui';
+import { pathForAncestry, pathLabel } from '@sudobility/characterbuilder_lib';
+import { ConnectedImageTile as ImageTile } from '../components/ConnectedImageTile';
+import { fileToDownscaledDataUrl } from '@sudobility/characterbuilder_lib';
 import {
   Button,
   Card,
@@ -496,7 +497,7 @@ export function SimpleGeneratePage() {
                 <Field label="Number of images" value={count} options={COUNTS} onChange={setCount} />
                 {!animal && (
                   <div className="sm:col-span-2">
-                    <AncestryPicker label="Ethnicity" path={ancestryPath} onChange={setAncestryPath} />
+                    <AncestryPicker label="Ethnicity" path={ancestryPath} onChange={setAncestryPath} anyLabel="Any demographic" searchPlaceholder="Search country or region…" emptyMessage="No match" />
                     <Text as="p" size="xs" className="mt-1 text-theme-text-secondary">
                       Optional. Pick a broad region and we'll draw a sub-population, or
                       leave it to match your description.

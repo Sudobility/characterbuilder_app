@@ -15,8 +15,8 @@ import {
   type SheetRequestInput,
 } from '@sudobility/characterbuilder_types';
 import { usePaywall } from '../features/credits/PaywallDialog';
-import { ImageTile } from '@sudobility/characterbuilder_ui';
-import { BreadcrumbBuilder } from '@sudobility/characterbuilder_ui';
+import { ConnectedImageTile as ImageTile } from '../components/ConnectedImageTile';
+import { BreadcrumbBuilder } from '../routing';
 import {
   Badge,
   Button,

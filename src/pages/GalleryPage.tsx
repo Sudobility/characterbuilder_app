@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
-import { useLocalizedNavigate } from '@sudobility/characterbuilder_ui';
+import { useLocalizedNavigate } from '../routing';
 import { useCharacters, useGenerations } from '@sudobility/characterbuilder_client';
 import type { CharacterSpec } from '@sudobility/characterbuilder_types';
-import { ImageTile } from '@sudobility/characterbuilder_ui';
+import { ConnectedImageTile as ImageTile } from '../components/ConnectedImageTile';
 import { LazyFlatList } from '@sudobility/components';
 import { Button, Heading, Spinner, Text } from '../ui';
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
-import { useLocalizedNavigate } from '@sudobility/characterbuilder_ui';
-import { LocalizedLink } from '@sudobility/characterbuilder_ui';
+import { useLocalizedNavigate } from '../routing';
+import { LocalizedLink } from '../routing';
 import {
   useCharacter,
   useCharacterBuilderClient,
@@ -10,10 +10,10 @@ import {
   useUpdateCharacterImageNote,
 } from '@sudobility/characterbuilder_client';
 import type { CharacterSpec, FaceSpec } from '@sudobility/characterbuilder_types';
-import { VariationPanel } from '@sudobility/characterbuilder_ui';
-import { FullBodyPanel } from '@sudobility/characterbuilder_ui';
-import { BreadcrumbBuilder } from '@sudobility/characterbuilder_ui';
-import { downloadImage } from '@sudobility/characterbuilder_ui';
+import { ConnectedVariationPanel } from '../components/ConnectedVariationPanel';
+import { ConnectedFullBodyPanel } from '../components/ConnectedFullBodyPanel';
+import { BreadcrumbBuilder } from '../routing';
+import { downloadImage } from '@sudobility/characterbuilder_lib';
 import { Button, Card, CardContent, Heading, Input, Label, Spinner, Text } from '../ui';
 
 /**
@@ -200,11 +200,11 @@ export function PortraitPage() {
             (isFullBody ? (
               // Already a full-body sheet: make another with just a clothing change,
               // using THIS sheet as the reference so body + pose carry over.
-              <FullBodyPanel key={`reclothe-${imageId}`} sourceImageId={imageId} characterId={ownerId} baseSpec={spec as FaceSpec} fromSheet />
+              <ConnectedFullBodyPanel key={`reclothe-${imageId}`} sourceImageId={imageId} characterId={ownerId} baseSpec={spec as FaceSpec} fromSheet />
             ) : (
               <>
-                <VariationPanel key={`var-${imageId}`} sourceImageId={imageId} characterId={ownerId} baseSpec={spec as FaceSpec} baseParams={image?.params} />
-                <FullBodyPanel key={`body-${imageId}`} sourceImageId={imageId} characterId={ownerId} baseSpec={spec as FaceSpec} />
+                <ConnectedVariationPanel key={`var-${imageId}`} sourceImageId={imageId} characterId={ownerId} baseSpec={spec as FaceSpec} baseParams={image?.params} />
+                <ConnectedFullBodyPanel key={`body-${imageId}`} sourceImageId={imageId} characterId={ownerId} baseSpec={spec as FaceSpec} />
               </>
             ))}
         </>

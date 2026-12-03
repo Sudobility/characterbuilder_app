@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
-import { useLocalizedNavigate } from '@sudobility/characterbuilder_ui';
-import { LocalizedLink } from '@sudobility/characterbuilder_ui';
+import { useLocalizedNavigate } from '../routing';
+import { LocalizedLink } from '../routing';
 import { useCharacters, useGenerations } from '@sudobility/characterbuilder_client';
 import type { CharacterSpec, Generation } from '@sudobility/characterbuilder_types';
-import { ImageTile } from '@sudobility/characterbuilder_ui';
+import { ConnectedImageTile as ImageTile } from '../components/ConnectedImageTile';
 import { LazyFlatList } from '@sudobility/components';
 import { Badge, Button, Card, CardContent, Heading, Spinner, Text } from '../ui';
 
