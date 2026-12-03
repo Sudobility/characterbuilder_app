@@ -203,7 +203,7 @@ export function PortraitPage() {
               <FullBodyPanel key={`reclothe-${imageId}`} sourceImageId={imageId} characterId={ownerId} baseSpec={spec as FaceSpec} fromSheet />
             ) : (
               <>
-                <VariationPanel key={`var-${imageId}`} sourceImageId={imageId} characterId={ownerId} baseSpec={spec as FaceSpec} />
+                <VariationPanel key={`var-${imageId}`} sourceImageId={imageId} characterId={ownerId} baseSpec={spec as FaceSpec} baseParams={image?.params} />
                 <FullBodyPanel key={`body-${imageId}`} sourceImageId={imageId} characterId={ownerId} baseSpec={spec as FaceSpec} />
               </>
             ))}
