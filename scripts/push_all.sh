@@ -43,8 +43,10 @@ PROJECTS=(
     # characterbuilder_lib and characterbuilder_types, and nothing depends on
     # it. No CI workflow (kept out of the CI rollout on purpose) — this entry
     # exists to version, commit and push it like every other repo.
-    "../characterbuilder_ui:30"
+    "../characterbuilder_ui:0"
+    "../characterbuilder_ui_rn:30"
     "../characterbuilder_app:0"
+    "../characterbuilder_app_rn:0"
 )
 
 # Source reusable script: prefer local workflows repo, fall back to GitHub
