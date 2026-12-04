@@ -9,9 +9,9 @@
         "@sudobility/auth_lib": "^0.0.134",
         "@sudobility/building_blocks": "^0.0.394",
         "@sudobility/characterbuilder_client": "^0.1.24",
-        "@sudobility/characterbuilder_lib": "^0.1.25",
+        "@sudobility/characterbuilder_lib": "^0.1.26",
         "@sudobility/characterbuilder_types": "^0.1.20",
-        "@sudobility/characterbuilder_ui": "^0.0.15",
+        "@sudobility/characterbuilder_ui": "^0.0.16",
         "@sudobility/components": "^5.3.78",
         "@sudobility/consumables_client": "^0.0.45",
         "@sudobility/consumables_pages": "^0.0.80",
@@ -504,11 +504,11 @@
 
     "@sudobility/characterbuilder_client": ["@sudobility/characterbuilder_client@0.1.24", "https://npm.pkg.github.com/download/@sudobility/characterbuilder_client/0.1.24/3703ca92d579c3fb74f46fd3344e38de8b355fc6", { "dependencies": { "@sudobility/characterbuilder_types": "^0.1.20" }, "peerDependencies": { "@tanstack/react-query": ">=5.0.0", "react": ">=18.0.0" } }, "sha512-+H2VUha6qsz7l9cWAEHTGOyK/pAvA/gPZ86factp/KGdRBg6nLYWCbRFoFw1xSxh8/0wvWx9fQuoBrDZQVvdZA=="],
 
-    "@sudobility/characterbuilder_lib": ["@sudobility/characterbuilder_lib@0.1.25", "https://npm.pkg.github.com/download/@sudobility/characterbuilder_lib/0.1.25/9b86e63a69dbbdcf14232eaa95e354aa17761dcb", { "dependencies": { "@sudobility/characterbuilder_client": "^0.1.24", "@sudobility/characterbuilder_types": "^0.1.20", "@sudobility/routing": "^0.0.4" }, "peerDependencies": { "@tanstack/react-query": ">=5.0.0", "react": ">=18.0.0", "zustand": ">=5.0.0" } }, "sha512-QVf93h7klP+0KF2MuNKsD4SGvyb/MB29Ws4yHQsNzWHlw125rs9PJW0ZksNn9VO10JT4/yYqGfWlv/wIZHDkxg=="],
+    "@sudobility/characterbuilder_lib": ["@sudobility/characterbuilder_lib@0.1.26", "https://npm.pkg.github.com/download/@sudobility/characterbuilder_lib/0.1.26/2bc63cf63e44ad11a96d1095a14b8d5c93686379", { "dependencies": { "@sudobility/characterbuilder_client": "^0.1.24", "@sudobility/characterbuilder_types": "^0.1.20", "@sudobility/routing": "^0.0.4" }, "peerDependencies": { "@tanstack/react-query": ">=5.0.0", "react": ">=18.0.0", "zustand": ">=5.0.0" } }, "sha512-/FtYA5wHfO27WBCvDAzIq4+YvCiee/pZHr/w5pmeGQ6iDNz6pXpdO82zX1Am9L3TvaFHUulBSRxePFVFCcDxWQ=="],
 
     "@sudobility/characterbuilder_types": ["@sudobility/characterbuilder_types@0.1.20", "https://npm.pkg.github.com/download/@sudobility/characterbuilder_types/0.1.20/3932d12b755ca6cb9f06c14c1bfec6ee8c6a8b68", { "dependencies": { "@sudobility/types": "^1.11.2", "zod": "~4.6.5" } }, "sha512-MDMNIAUiwmWqPc5Js4rjnX0foSTKCcKsa1SxR1oG3Cxc5xpfv3q3+TKmbRvsby2/QiVmVHa81ffSHk1RvqyI0g=="],
 
-    "@sudobility/characterbuilder_ui": ["@sudobility/characterbuilder_ui@0.0.15", "https://npm.pkg.github.com/download/@sudobility/characterbuilder_ui/0.0.15/80352e6441aa8e9e6a6dbb244dcbdb841d66aa82", { "peerDependencies": { "@sudobility/building_blocks": "^0.0.394", "@sudobility/characterbuilder_lib": "^0.1.25", "@sudobility/characterbuilder_types": "^0.1.20", "@sudobility/components": "^5.3.78", "@sudobility/routing": "^0.0.4", "@sudobility/types": "^1.11.2", "react": ">=18.0.0", "react-dom": ">=18.0.0" } }, "sha512-NxZpIKM/PpJIe5e4Nm8zcT0qtdWVCD7BR8o/SfVqRXEHLoiphKNmIfgITuGoSXM1W/GlvvtuoTFKmNBfQi3jHA=="],
+    "@sudobility/characterbuilder_ui": ["@sudobility/characterbuilder_ui@0.0.16", "https://npm.pkg.github.com/download/@sudobility/characterbuilder_ui/0.0.16/dafa84b850b173b3f61d1d1ecd9d1b9ce2d26e2f", { "peerDependencies": { "@sudobility/building_blocks": "^0.0.394", "@sudobility/characterbuilder_lib": "^0.1.26", "@sudobility/characterbuilder_types": "^0.1.20", "@sudobility/components": "^5.3.78", "@sudobility/routing": "^0.0.4", "@sudobility/types": "^1.11.2", "react": ">=18.0.0", "react-dom": ">=18.0.0" } }, "sha512-RyCx2HY0M6eeWMlx/4DKHRXIErgYRckkdRk8waNLHCUKiQQyaFNYq9Y9cgtrphsZWPQp6/YtsZiy//s+va91Ag=="],
 
     "@sudobility/components": ["@sudobility/components@5.3.78", "https://npm.pkg.github.com/download/@sudobility/components/5.3.78/606110b98bdea83ba5f79986378b2e9fc6fec4b0", { "dependencies": { "jsqr": "^1.4.0" }, "optionalDependencies": { "@rollup/rollup-linux-x64-gnu": "4.52.5", "@rollup/rollup-linux-x64-musl": "4.52.5" }, "peerDependencies": { "@heroicons/react": ">=2.0.0", "@radix-ui/react-alert-dialog": ">=1.0.0", "@radix-ui/react-dialog": ">=1.0.0", "@radix-ui/react-label": ">=2.0.0", "@radix-ui/react-select": ">=2.0.0", "@radix-ui/react-slot": ">=1.0.0", "@radix-ui/react-switch": ">=1.0.0", "@radix-ui/react-tabs": ">=1.0.0", "@revenuecat/purchases-js": "^1.0.0", "@sudobility/design": "^1.1.72", "@sudobility/di": "^1.5.91", "@sudobility/types": "^1.11.2", "class-variance-authority": ">=0.7.0", "clsx": ">=2.0.0", "firebase": "^12.0.0", "i18next": ">=23.0.0", "react": ">=18.0.0", "react-dom": ">=18.0.0", "react-i18next": ">=14.0.0", "react-router-dom": ">=6.0.0", "recharts": "^3.0.0", "tailwind-merge": ">=2.0.0", "web-vitals": ">=3.0.0" } }, "sha512-AzoDJCAUQ0CqHh6bcHLvfVr29nVrqsBST2psocAz7TenG2pmipeU6GoJlfnEydNDR3iU1HXNgpEzOuYBKLRRJA=="],
 

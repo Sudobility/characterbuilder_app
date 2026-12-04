@@ -3,6 +3,10 @@ import { useParams } from 'react-router-dom';
 import { useLocalizedNavigate } from '../routing';
 import { MasterListItem } from '@sudobility/components';
 import { MasterDetailPage } from '@sudobility/building_blocks';
+import {
+  DASHBOARD_SECTIONS,
+  type DashboardSectionId,
+} from '@sudobility/characterbuilder_lib';
 import { Button, Card, CardContent, Heading, Text } from '../ui';
 import { useAuth } from '../auth/AuthContext';
 import { SHOW_ENTITIES } from '../config';
@@ -23,17 +27,40 @@ import { JobHistoryPage } from './JobHistoryPage';
  * (`/characters/:id`, `/new`) and sheet studio remain full pages, reached from
  * the Gallery/History "New character" action and the job → character links.
  */
-const ALL_SECTIONS = [
-  { id: 'characters', label: 'Characters', description: "Faces you've named" },
-  { id: 'gallery', label: 'Gallery', description: 'Every image you have generated' },
-  { id: 'history', label: 'Job history', description: 'Generation jobs and their status' },
-  { id: 'credits', label: 'Credits', description: 'Balance and top-ups' },
+// The core sections, their order and labels come from the shared
+// `DASHBOARD_SECTIONS` (characterbuilder_lib) so this web list and the native
+// bottom-tab bar never drift. We only add web-specific descriptions here, plus
+// the web-only Workspaces / API-keys sections that native has no equivalent for.
+// `newCharacter` (`/new`) is intentionally NOT a section — creating is an action
+// (the "New character" button), reached from Characters / Gallery / History.
+const CORE_DESCRIPTIONS: Record<DashboardSectionId, string> = {
+  characters: "Faces you've named",
+  gallery: 'Every image you have generated',
+  history: 'Generation jobs and their status',
+  credits: 'Balance and top-ups',
+  account: 'Your profile and sign-out',
+};
+
+const EXTRA_SECTIONS = [
   { id: 'workspaces', label: 'Workspaces', description: 'Organizations you belong to', workspaceOnly: true },
   { id: 'api-keys', label: 'API keys', description: 'Programmatic access' },
-  { id: 'account', label: 'Account', description: 'Your profile and sign-out' },
 ] as const;
 
-type SectionId = (typeof ALL_SECTIONS)[number]['id'];
+type SectionId = DashboardSectionId | (typeof EXTRA_SECTIONS)[number]['id'];
+
+const ALL_SECTIONS: ReadonlyArray<{
+  id: SectionId;
+  label: string;
+  description: string;
+  workspaceOnly?: boolean;
+}> = [
+  ...DASHBOARD_SECTIONS.map((s) => ({
+    id: s.id,
+    label: s.defaultTitle,
+    description: CORE_DESCRIPTIONS[s.id],
+  })),
+  ...EXTRA_SECTIONS,
+];
 
 // Workspace/org sections are gated behind SHOW_ENTITIES; everything else (incl.
 // API keys, which default to the personal entity) is always shown.
