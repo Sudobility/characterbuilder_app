@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { lazy, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useLocalizedNavigate } from '../routing';
 import {
   isInsufficientCredits,
@@ -17,10 +18,18 @@ import {
   type AnimalDemographics,
   type AnimalSpecies,
   type CharacterKind,
+  type CharacterSpec,
   type Demographics,
   type FaceSpec,
+  type GenerationParams,
 } from '@sudobility/characterbuilder_types';
-import { IMPLEMENTED_ANIMAL_SPECIES } from '@sudobility/characterbuilder_lib';
+import {
+  createDraftStore,
+  DraftStoreProvider,
+  featureGroupsFor,
+  IMPLEMENTED_ANIMAL_SPECIES,
+  type DraftStore,
+} from '@sudobility/characterbuilder_lib';
 import { usePaywall } from '../features/credits/PaywallDialog';
 import { AncestryPicker } from '@sudobility/characterbuilder_ui';
 import { pathForAncestry, pathLabel } from '@sudobility/characterbuilder_lib';
@@ -43,6 +52,11 @@ import {
   Text,
   TextArea,
 } from '../ui';
+import { HUMAN_LOOKALIKE_REFERENCE_MAX_DIM, lookalikeAttributeEdits, lookalikeCues, lookalikePrompt } from '../features/generation/lookalikePrompt';
+
+const AdvancedEditor = lazy(() =>
+  import('./EditorPage').then((module) => ({ default: module.EditorPage }))
+);
 
 // The simplified flow hides the 100+ traits. The user writes a prompt, we read
 // the traits it implies (describe), ask a handful of essentials, and cast the
@@ -66,12 +80,6 @@ const KIND_OPTIONS: { value: CharacterKind; label: string }[] = [
 ];
 const SIZE_OPTIONS = [ANY, ...ANIMAL_SIZES];
 const ART_STYLES = visualStyleGroups.flatMap((g) => g.styles);
-
-// When a photo is uploaded and "Create lookalike" is on, the photo is sent to the
-// image model as a reference and this clause is appended to the prompt so the model
-// keeps the person's identity while applying the traits the user described/changed.
-const LOOKALIKE_CLAUSE =
-  'Render the SAME person shown in the reference photo: keep their identity, face shape and bone structure. Apply the appearance described here, changing only the traits that differ from the photo (such as hairstyle, hair colour, facial hair, age or expression).';
 
 // Representative age (years) per age band, so an "in his 60s" description that
 // describe reads as `ageBand: 'sixties'` pre-fills the Age field with 65.
@@ -113,9 +121,11 @@ function Field(props: {
 
 export function SimpleGeneratePage() {
   const { navigate } = useLocalizedNavigate();
+  const [searchParams] = useSearchParams();
+  const allowAdvanced = searchParams.get('allow_advanced') === 'true';
+  const [advancedDraft, setAdvancedDraft] = useState<DraftStore | null>(null);
 
-  // Three screens: 'prompt' → 'essentials' → 'style'. Generate + results live on
-  // the 'style' screen (the last step).
+  // Prompt → essentials → style, followed by the full editor when enabled.
   const [step, setStep] = useState<'prompt' | 'essentials' | 'style'>('prompt');
   const [prompt, setPrompt] = useState('');
   // Human or an animal species. Drives describe/analyze/generate + which
@@ -123,12 +133,15 @@ export function SimpleGeneratePage() {
   const [kind, setKind] = useState<CharacterKind>('human');
   const animal = isAnimalKind(kind);
   const isOther = isOtherAnimalKind(kind);
-  // Traits read from the prompt (describe on Continue) and/or an uploaded photo.
-  const [inferredSpec, setInferredSpec] = useState<Record<string, unknown>>({});
-  // An uploaded headshot (downscaled data URL) and whether to generate a lookalike
-  // of it. With `lookalike` on, the photo is sent as a reference image so results
-  // keep that person's identity, changing only the traits the prompt describes.
+  const [photoSpec, setPhotoSpec] = useState<Record<string, unknown>>({});
+  const [describedSpec, setDescribedSpec] = useState<Record<string, unknown>>({});
+  const [editedEssentials, setEditedEssentials] = useState<ReadonlySet<string>>(() => new Set());
+  const specifiedAttributes = new Set([...Object.keys(describedSpec), ...editedEssentials]);
+  const markEssential = (key: string) =>
+    setEditedEssentials((keys) => new Set([...keys, key]));
+  // The uploaded headshot guides resemblance when lookalike is on.
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
+  const [lookalikeReference, setLookalikeReference] = useState<string | null>(null);
   const [lookalike, setLookalike] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
@@ -143,7 +156,7 @@ export function SimpleGeneratePage() {
   // the main prompt above).
   const [animalName, setAnimalName] = useState('');
   const [look, setLook] = useState('7');
-  const [artStyle, setArtStyle] = useState('naturalistic');
+  const [artStyle, setArtStyle] = useState<GenerationParams['artStyle']>('naturalistic');
   const [styleGroupId, setStyleGroupId] = useState(
     () =>
       visualStyleGroups.find((g) => g.styles.some((s) => s.id === 'naturalistic'))?.id ??
@@ -180,17 +193,18 @@ export function SimpleGeneratePage() {
   // the user sees and can adjust what was inferred. Only overwrites a control when
   // the read traits actually name it; silence leaves it as the user left it.
   const prefillEssentials = (raw: Record<string, unknown>) => {
-    if (typeof raw.ageYears === 'number') setAge(String(raw.ageYears));
+    if (!editedEssentials.has('ageYears') && typeof raw.ageYears === 'number')
+      setAge(String(raw.ageYears));
     if (animal) {
-      if (typeof raw.size === 'string') setSize(raw.size);
+      if (!editedEssentials.has('size') && typeof raw.size === 'string') setSize(raw.size);
       return;
     }
     const spec = raw as FaceSpec;
-    if (spec.sex) setSex(spec.sex);
-    if (typeof spec.ageYears !== 'number' && spec.ageBand && AGE_BAND_MID[spec.ageBand])
+    if (!editedEssentials.has('sex') && spec.sex) setSex(spec.sex);
+    if (!editedEssentials.has('ageYears') && typeof spec.ageYears !== 'number' && spec.ageBand && AGE_BAND_MID[spec.ageBand])
       setAge(String(AGE_BAND_MID[spec.ageBand]));
     const ethPath = pathForAncestry(spec.ancestry, spec.ancestryNote);
-    if (ethPath.length > 0) setAncestryPath(ethPath);
+    if (!editedEssentials.has('subPopulation') && ethPath.length > 0) setAncestryPath(ethPath);
   };
 
   // Read the traits visible in an uploaded headshot (vision), keep the photo for an
@@ -200,15 +214,20 @@ export function SimpleGeneratePage() {
     if (!file || analyze.isPending) return;
     setPhotoError(null);
     try {
-      const image = await fileToDownscaledDataUrl(file);
+      const [image, reference] = await Promise.all([
+        fileToDownscaledDataUrl(file),
+        fileToDownscaledDataUrl(file, HUMAN_LOOKALIKE_REFERENCE_MAX_DIM),
+      ]);
       setPhotoDataUrl(image);
+      setLookalikeReference(reference);
+      setPhotoSpec({});
       const { spec: read } = await analyze.mutateAsync({ image, kind });
+      setPhotoSpec(read);
       if (Object.keys(read).length === 0) {
         setPhotoError('No traits could be read from that photo, but you can still create a lookalike.');
         return;
       }
-      setInferredSpec((prev) => ({ ...prev, ...read }));
-      prefillEssentials(read);
+      prefillEssentials({ ...read, ...describedSpec });
     } catch (e) {
       setPhotoError(e instanceof Error ? e.message : 'Could not read the photo');
     }
@@ -216,6 +235,8 @@ export function SimpleGeneratePage() {
 
   const clearPhoto = () => {
     setPhotoDataUrl(null);
+    setLookalikeReference(null);
+    setPhotoSpec({});
     setLookalike(false);
     setPhotoError(null);
   };
@@ -228,69 +249,71 @@ export function SimpleGeneratePage() {
     const text = prompt.trim();
     // Advance when there's a prompt and/or an uploaded photo to work from.
     if ((!text && !photoDataUrl) || describe.isPending) return;
+    let spec: Record<string, unknown> = {};
     if (text) {
-      let spec: Record<string, unknown> = {};
       try {
         const res = await describe.mutateAsync({ description: text, kind });
         spec = res.spec as Record<string, unknown>;
       } catch {
         spec = {};
       }
-      // Merge the prompt's traits over anything a photo already read.
-      setInferredSpec((prev) => ({ ...prev, ...spec }));
-      // Reflect what the prompt said in the visible essentials (describe is
-      // authoritative for the current text; silence leaves controls as-is).
-      prefillEssentials(spec);
     }
+    setDescribedSpec(spec);
+    prefillEssentials({ ...photoSpec, ...spec });
 
     setStep('essentials');
   };
 
-  const onGenerate = async () => {
-    setError(null);
-    setJobId(null);
-    const demographics = demographicsFrom();
-    const text = prompt.trim();
-
+  const generationDraft = () => {
     // Start from the traits read on Continue; the essentials the user set
     // explicitly win over anything describe inferred.
-    const spec: Record<string, unknown> = { ...inferredSpec };
+    const spec: Record<string, unknown> = { ...photoSpec, ...describedSpec };
     const ageYears = Number(age);
     const ageSet =
       age.trim() && Number.isFinite(ageYears) && ageYears >= 1 && ageYears <= 120;
+    if (ageSet) spec.ageYears = Math.round(ageYears);
+    else if (editedEssentials.has('ageYears')) delete spec.ageYears;
+    if (editedEssentials.has('ageYears')) delete spec.ageBand;
     if (animal) {
-      if (ageSet) spec.ageYears = Math.round(ageYears);
       if (size !== ANY) spec.size = size;
+      else if (editedEssentials.has('size')) delete spec.size;
       if (isOther && animalName.trim()) spec.animalName = animalName.trim();
+      else if (isOther && editedEssentials.has('animalName')) delete spec.animalName;
     } else {
       if (sex !== SEX_ANY) spec.sex = sex;
-      if (ageSet) spec.ageYears = Math.round(ageYears);
+      else if (editedEssentials.has('sex')) delete spec.sex;
     }
 
-    // Generate — the hidden traits are cast by the API; the prompt goes to the
-    // image model too. No character is created up front: the user names the
-    // images they want to keep afterward (on each image's portrait screen).
-    const conformity = look === LOOK_ANY ? 0 : Number(look) / 10;
-    // Lookalike: send the uploaded photo as a reference image and prepend the
-    // identity-preserving clause so the result is the same person with the
-    // described changes. Off → the photo was only used to read traits.
+    const params: GenerationParams = {
+      count: Number(count),
+      size: 'portrait',
+      shot: 'headshot',
+      expression: 'neutral',
+      artStyle,
+      conformity: look === LOOK_ANY ? 0 : Number(look) / 10,
+    };
+    return { kind, spec: spec as CharacterSpec, params };
+  };
+
+  const onGenerate = () => {
+    setError(null);
+    setJobId(null);
+    const demographics = demographicsFrom();
+    const draft = generationDraft();
+    const text = prompt.trim();
     const useLookalike = lookalike && !!photoDataUrl;
-    const description = useLookalike ? `${LOOKALIKE_CLAUSE} ${text}`.trim() : text;
+    const cues = useLookalike ? lookalikeCues(animal, photoSpec) : [];
+    const description = useLookalike
+      ? lookalikePrompt(animal, text, lookalikeAttributeEdits(
+          featureGroupsFor(kind), { ...draft.spec, ...demographics }, specifiedAttributes
+        ), cues, photoSpec.sex)
+      : text;
     generate.mutate(
       {
-        kind,
-        spec: spec as never,
+        ...draft,
         description,
-        ...(useLookalike ? { referenceImage: photoDataUrl } : {}),
+        ...(useLookalike ? { referenceImage: animal ? photoDataUrl : lookalikeReference ?? photoDataUrl } : {}),
         ...(Object.keys(demographics).length > 0 ? { demographics } : {}),
-        params: {
-          count: Number(count),
-          size: 'portrait',
-          shot: 'headshot',
-          expression: 'neutral',
-          artStyle: artStyle as never,
-          conformity,
-        },
       },
       {
         onSuccess: (g) => setJobId(g.id),
@@ -305,6 +328,26 @@ export function SimpleGeneratePage() {
       }
     );
   };
+
+  if (allowAdvanced && advancedDraft) {
+    return (
+      <DraftStoreProvider store={advancedDraft}>
+        <AdvancedEditor
+          guidedSetup={{
+            description: prompt,
+            ancestryPath,
+            breed,
+            size,
+            photoDataUrl,
+            lookalikeReference,
+            photoTraits: photoSpec,
+            lookalike,
+            specifiedAttributes,
+          }}
+        />
+      </DraftStoreProvider>
+    );
+  }
 
   const n = Number(count);
   const genLabel = generate.isPending
@@ -340,7 +383,11 @@ export function SimpleGeneratePage() {
                 <Label>Character type</Label>
                 <Select
                   value={kind}
-                  onValueChange={(v) => setKind(v as CharacterKind)}
+                  onValueChange={(v) => {
+                    setKind(v as CharacterKind);
+                    setPhotoSpec({});
+                    setDescribedSpec({});
+                  }}
                 >
                   <SelectTrigger className="w-full">
                     <SelectValue />
@@ -405,7 +452,9 @@ export function SimpleGeneratePage() {
                     </label>
                     <Text as="p" size="xs" className="text-theme-text-secondary">
                       {lookalike
-                        ? 'Generated images will look like this person, changing only the traits your prompt and essentials describe.'
+                        ? animal
+                          ? 'Keep a recognizable resemblance with small variations and your selected traits.'
+                          : 'Keep a faint resemblance with different facial features, a straight-on pose, and a plain gray shirt.'
                         : 'Off: the photo is only used to read traits — a brand-new face is generated.'}
                     </Text>
                     <button
@@ -457,11 +506,17 @@ export function SimpleGeneratePage() {
                     max={120}
                     value={age}
                     placeholder="Any"
-                    onChange={(e) => setAge(e.target.value)}
+                    onChange={(e) => {
+                      setAge(e.target.value);
+                      markEssential('ageYears');
+                    }}
                   />
                 </div>
                 {!animal && (
-                  <Field label="Sex" value={sex} options={SEX_OPTIONS} onChange={setSex} />
+                  <Field label="Sex" value={sex} options={SEX_OPTIONS} onChange={(value) => {
+                    setSex(value);
+                    markEssential('sex');
+                  }} />
                 )}
                 {animal && isOther && (
                   <div className="flex flex-col gap-1 sm:col-span-2">
@@ -471,7 +526,10 @@ export function SimpleGeneratePage() {
                       className="h-9"
                       value={animalName}
                       placeholder="e.g. axolotl, red panda, octopus"
-                      onChange={(e) => setAnimalName(e.target.value)}
+                      onChange={(e) => {
+                        setAnimalName(e.target.value);
+                        markEssential('animalName');
+                      }}
                     />
                     <Text as="p" size="xs" className="text-theme-text-secondary">
                       Name the animal; describe how it looks in the prompt above.
@@ -484,12 +542,18 @@ export function SimpleGeneratePage() {
                       label="Breed"
                       value={breed}
                       options={[ANY, ...animalBreeds(kind as AnimalSpecies).map((b) => b.key)]}
-                      onChange={setBreed}
+                      onChange={(value) => {
+                        setBreed(value);
+                        markEssential('breed');
+                      }}
                     />
                   </>
                 )}
                 {animal && (
-                  <Field label="Size" value={size} options={SIZE_OPTIONS} onChange={setSize} />
+                  <Field label="Size" value={size} options={SIZE_OPTIONS} onChange={(value) => {
+                    setSize(value);
+                    markEssential('size');
+                  }} />
                 )}
                 {!animal && (
                   <Field label="Look (1–10)" value={look} options={LOOK_OPTIONS} onChange={setLook} />
@@ -497,7 +561,10 @@ export function SimpleGeneratePage() {
                 <Field label="Number of images" value={count} options={COUNTS} onChange={setCount} />
                 {!animal && (
                   <div className="sm:col-span-2">
-                    <AncestryPicker label="Ethnicity" path={ancestryPath} onChange={setAncestryPath} anyLabel="Any demographic" searchPlaceholder="Search country or region…" emptyMessage="No match" />
+                    <AncestryPicker label="Ethnicity" path={ancestryPath} onChange={(path) => {
+                      setAncestryPath(path);
+                      markEssential('subPopulation');
+                    }} anyLabel="Any demographic" searchPlaceholder="Search country or region…" emptyMessage="No match" />
                     <Text as="p" size="xs" className="mt-1 text-theme-text-secondary">
                       Optional. Pick a broad region and we'll draw a sub-population, or
                       leave it to match your description.
@@ -584,8 +651,14 @@ export function SimpleGeneratePage() {
             <Button variant="ghost" disabled={busy} onClick={() => setStep('essentials')}>
               Back
             </Button>
-            <Button variant="primary" disabled={busy} onClick={onGenerate}>
-              {genLabel}
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={allowAdvanced
+                ? () => setAdvancedDraft(createDraftStore(generationDraft()))
+                : onGenerate}
+            >
+              {allowAdvanced ? 'Next' : genLabel}
             </Button>
           </div>
 
@@ -618,7 +691,7 @@ export function SimpleGeneratePage() {
                           alt="generated portrait"
                           onClick={() =>
                             navigate(`/portrait/${img.id}`, {
-                              state: { spec: img.spec ?? inferredSpec },
+                              state: { spec: img.spec ?? generationDraft().spec },
                             })
                           }
                         />

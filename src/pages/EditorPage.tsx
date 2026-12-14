@@ -31,6 +31,7 @@ import {
   type AnimalDemographics,
   type AnimalSpecies,
   type CharacterKind,
+  type CharacterSpec,
   type Demographics,
   type FaceSpec,
 } from '@sudobility/characterbuilder_types';
@@ -62,12 +63,9 @@ import {
   TextArea,
 } from '../ui';
 
+import { HUMAN_LOOKALIKE_REFERENCE_MAX_DIM, lookalikeAttributeEdits, lookalikeCues, lookalikePrompt } from '../features/generation/lookalikePrompt';
+
 const COUNTS = Array.from({ length: 10 }, (_, i) => String(i + 1));
-// When the user uploads a photo and ticks "Create lookalike", the photo is sent to
-// the image model as a reference and this clause is appended to the prompt so the
-// model keeps the person's identity while applying the traits the user changed.
-const LOOKALIKE_CLAUSE =
-  'Render the SAME person shown in the reference photo: keep their identity, face shape and bone structure. Apply the appearance described here, changing only the traits that differ from the photo (such as hairstyle, hair colour, facial hair, age or expression).';
 // "Look" 1..10 → conformity 0.1..1.0: the fraction of unset traits cast to the
 // most common ("beautiful") value for the demographic; the rest are sampled for
 // variety. 'Any' = natural (no typicality bias). 10 = the most typical face.
@@ -115,7 +113,19 @@ function ParamSelect(props: {
   );
 }
 
-export function EditorPage() {
+interface GuidedSetup {
+  description: string;
+  ancestryPath: string[];
+  breed: string;
+  size: string;
+  photoDataUrl: string | null;
+  lookalikeReference: string | null;
+  photoTraits: Record<string, unknown>;
+  lookalike: boolean;
+  specifiedAttributes: ReadonlySet<string>;
+}
+
+export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
   const { id } = useParams();
   const { navigate } = useLocalizedNavigate();
   const store = useDraftStore();
@@ -129,18 +139,17 @@ export function EditorPage() {
   const animal = isAnimalKind(kind);
   const isOther = isOtherAnimalKind(kind);
 
-  // The wizard steps are kind-driven: describe → each feature group for this kind
-  // → art style → generate. Switching kind re-derives them.
+  const fromStyle = guidedSetup !== undefined;
   const groups = useMemo(() => featureGroupsFor(kind), [kind]);
-  const WIZARD_STEPS = useMemo(
-    () => [
+  const WIZARD_STEPS = useMemo(() => {
+    const attributes = groups.map((g) => ({ id: g.id, title: g.title }));
+    const artStyleStep = { id: 'art-style', title: 'Art Style' };
+    return [
       { id: 'describe', title: 'Describe the character' },
-      ...groups.map((g) => ({ id: g.id, title: g.title })),
-      { id: 'art-style', title: 'Art Style' },
+      ...(fromStyle ? [artStyleStep, ...attributes] : [...attributes, artStyleStep]),
       { id: 'generate', title: 'Generate' },
-    ],
-    [groups]
-  );
+    ];
+  }, [fromStyle, groups]);
   const LAST_STEP = WIZARD_STEPS.length - 1;
   // The feature group whose `extra` slot hosts the demographic/breed picker.
   const demoGroupId = animal ? 'animal-basics' : 'demographics';
@@ -166,14 +175,14 @@ export function EditorPage() {
     return () => builder.clearDynamicTitle(path);
   }, [id, crumbName]);
 
-  // Wizard position. `maxStep` is a high-water mark: tabs up to it are enabled,
-  // so you can revisit anything you have seen but not jump ahead. Editing an
-  // existing character unlocks every step (you are not creating from scratch).
-  const [step, setStep] = useState(0);
-  const [maxStep, setMaxStep] = useState(id ? LAST_STEP : 0);
+  // The standalone creation flow unlocks each tab as the user advances.
+  // Existing characters and the guided handoff can review every group directly.
+  const firstStep = fromStyle ? 2 : 0;
+  const [step, setStep] = useState(firstStep);
+  const [maxStep, setMaxStep] = useState(id || fromStyle ? LAST_STEP : firstStep);
   useEffect(() => {
-    if (id) setMaxStep(LAST_STEP);
-  }, [id]);
+    if (id || fromStyle) setMaxStep(LAST_STEP);
+  }, [id, fromStyle, LAST_STEP]);
   const goNext = () =>
     setStep((s) => {
       const n = Math.min(s + 1, LAST_STEP);
@@ -188,20 +197,21 @@ export function EditorPage() {
   const [health, setHealth] = useState<string>('auto');
   // Hierarchical ancestry selection (node ids from the taxonomy root down). An empty
   // path = "any". `mix` adds a second heritage for a half-and-half person.
-  const [ancestryPath, setAncestryPath] = useState<string[]>([]);
+  const [ancestryPath, setAncestryPath] = useState<string[]>(guidedSetup?.ancestryPath ?? []);
   const [mixEnabled, setMixEnabled] = useState<boolean>(false);
   const [ancestryPath2, setAncestryPath2] = useState<string[]>([]);
   // Animal demographics: breed (phenotype overlay) + optional size override.
-  const [breed, setBreed] = useState<string>(ANY);
-  const [size, setSize] = useState<string>(ANY);
-  const [description, setDescription] = useState<string>('');
+  const [breed, setBreed] = useState<string>(guidedSetup?.breed ?? ANY);
+  const [size, setSize] = useState<string>(guidedSetup?.size ?? ANY);
+  const [description, setDescription] = useState(guidedSetup?.description ?? '');
+  const [readDescription, setReadDescription] = useState(guidedSetup?.description.trim());
   const [describeError, setDescribeError] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
-  // The uploaded headshot (downscaled data URL) and whether to generate a lookalike
-  // of it. When `lookalike` is on, the photo is passed as a reference image so the
-  // generated images keep that person's identity, changing only the edited traits.
-  const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
-  const [lookalike, setLookalike] = useState<boolean>(false);
+  // The uploaded headshot guides resemblance when lookalike is on.
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(guidedSetup?.photoDataUrl ?? null);
+  const [lookalikeReference, setLookalikeReference] = useState<string | null>(guidedSetup?.lookalikeReference ?? null);
+  const [photoTraits, setPhotoTraits] = useState(guidedSetup?.photoTraits ?? {});
+  const [lookalike, setLookalike] = useState(guidedSetup?.lookalike ?? false);
   const [styleGroupId, setStyleGroupId] = useState(() =>
     visualStyleGroups.find((group) => group.styles.some((style) => style.id === params.artStyle))?.id
       ?? visualStyleGroups[0]!.id
@@ -227,10 +237,34 @@ export function EditorPage() {
     }
   }, [id, character, store]);
 
-  const set = useCallback(
-    (key: string, value: unknown) => store.getState().setFeature(key, value),
-    [store]
+  // The draft store restores immutable spec snapshots for undo and redo.
+  const [specifiedBySpec] = useState(() => new WeakMap<CharacterSpec, ReadonlySet<string>>([
+    [store.getState().spec, guidedSetup?.specifiedAttributes ?? new Set()],
+  ]));
+  const [specifiedOptions, setSpecifiedOptions] = useState<ReadonlySet<string>>(
+    () => new Set()
   );
+  const markOption = (key: string) =>
+    setSpecifiedOptions((keys) => new Set([...keys, key]));
+  const changeSpec = useCallback((change: () => void, keys: readonly string[] = []) => {
+    const before = store.getState().spec;
+    change();
+    specifiedBySpec.set(
+      store.getState().spec,
+      new Set([...(specifiedBySpec.get(before) ?? []), ...keys])
+    );
+  }, [specifiedBySpec, store]);
+
+  const set = useCallback((key: string, value: unknown) => {
+    changeSpec(() => store.getState().setFeature(key, value), [key]);
+  }, [changeSpec, store]);
+  const explicitlySpecified = specifiedBySpec.get(spec);
+  const draftTraits = spec as Record<string, unknown>;
+  const photoPrefillCount = groups.flatMap((item) => item.features).filter(({ key }) => {
+    const value = draftTraits[key];
+    return Object.hasOwn(photoTraits, key) && !explicitlySpecified?.has(key) &&
+      value != null && value !== '' && (!Array.isArray(value) || value.length > 0);
+  }).length;
 
   const count = Number(params.count ?? 1);
   const prompt = useMemo(
@@ -284,7 +318,7 @@ export function EditorPage() {
    */
   const onNextFromDescribe = async () => {
     const text = description.trim();
-    if (text && !describe.isPending) {
+    if (text && text !== readDescription && !describe.isPending) {
       setDescribeError(null);
       try {
         const demo = demographicsForKind();
@@ -293,8 +327,10 @@ export function EditorPage() {
           kind,
           ...(Object.keys(demo).length > 0 ? { demographics: demo } : {}),
         });
-        if (Object.keys(inferred).length > 0)
-          store.getState().mergeSpec(inferred as Record<string, unknown>);
+        const keys = Object.keys(inferred);
+        if (keys.length > 0)
+          changeSpec(() => store.getState().mergeSpec(inferred as Record<string, unknown>), keys);
+        if (fromStyle) setReadDescription(text);
       } catch (e) {
         setDescribeError(
           e instanceof Error ? e.message : 'Could not read the description'
@@ -312,21 +348,31 @@ export function EditorPage() {
     if (!file || analyze.isPending) return;
     setPhotoError(null);
     try {
-      const image = await fileToDownscaledDataUrl(file);
-      // Keep the photo so it can be used as a lookalike reference, even if the
-      // vision model reads no usable traits from it.
+      const [image, reference] = await Promise.all([
+        fileToDownscaledDataUrl(file),
+        fileToDownscaledDataUrl(file, HUMAN_LOOKALIKE_REFERENCE_MAX_DIM),
+      ]);
+      // Keep the upload visible while its attributes are analyzed.
       setPhotoDataUrl(image);
+      setLookalikeReference(reference);
+      setPhotoTraits({});
       const demo = demographicsForKind();
       const { spec: read } = await analyze.mutateAsync({
         image,
         kind,
         ...(Object.keys(demo).length > 0 ? { demographics: demo } : {}),
       });
+      setPhotoTraits(read);
       if (Object.keys(read).length === 0) {
         setPhotoError('No traits could be read from that photo.');
         return;
       }
-      store.getState().mergeSpec(read as Record<string, unknown>);
+      const specified = specifiedBySpec.get(store.getState().spec);
+      const inferred = Object.fromEntries(
+        Object.entries(read).filter(([key]) => !specified?.has(key))
+      );
+      if (Object.keys(inferred).length > 0)
+        changeSpec(() => store.getState().mergeSpec(inferred));
     } catch (e) {
       setPhotoError(e instanceof Error ? e.message : 'Could not read the photo');
     }
@@ -334,6 +380,8 @@ export function EditorPage() {
 
   const clearPhoto = () => {
     setPhotoDataUrl(null);
+    setLookalikeReference(null);
+    setPhotoTraits({});
     setLookalike(false);
     setPhotoError(null);
   };
@@ -342,6 +390,8 @@ export function EditorPage() {
     setError(null);
     setJobId(null);
     const demographics = demographicsForKind();
+    const useLookalike = lookalike && !!photoDataUrl;
+    const cues = useLookalike ? lookalikeCues(animal, photoTraits) : [];
 
     // No up-front naming: a fresh /advanced run generates from the spec alone and
     // the images are named afterward (on the portrait screen). When editing a
@@ -356,20 +406,31 @@ export function EditorPage() {
       }
     }
 
-    // Lookalike: send the uploaded photo as a reference image so the result keeps
-    // that person's identity, and tell the model to change only the edited traits.
-    const useLookalike = lookalike && !!photoDataUrl;
+    const originalPrompt = fromStyle || useLookalike ? description.trim() : '';
+    const selectedAttributes = new Set([...(specifiedBySpec.get(spec) ?? []), ...specifiedOptions]);
+    const imageDescription = useLookalike
+      ? lookalikePrompt(
+          animal,
+          originalPrompt,
+          lookalikeAttributeEdits(
+            groups,
+            { ...spec, ...demographics, expression: params.expression },
+            selectedAttributes
+          ),
+          cues,
+          photoTraits.sex
+        )
+      : originalPrompt;
 
     generate.mutate(
       {
         kind,
-        spec: spec as never,
+        spec,
         params,
         ...(cid ? { characterId: cid } : {}),
         ...(Object.keys(demographics).length > 0 ? { demographics } : {}),
-        ...(useLookalike
-          ? { referenceImage: photoDataUrl, description: LOOKALIKE_CLAUSE }
-          : {}),
+        ...(useLookalike ? { referenceImage: animal ? photoDataUrl : lookalikeReference ?? photoDataUrl } : {}),
+        ...(imageDescription ? { description: imageDescription } : {}),
       },
       {
         onSuccess: (g) => setJobId(g.id),
@@ -409,7 +470,10 @@ export function EditorPage() {
   // demographic picker (+ optional second heritage for a mixed person).
   const ancestryExtra = (
     <div className="flex flex-col gap-2 border-t border-theme-border pt-4">
-      <AncestryPicker label="Demographic" path={ancestryPath} onChange={setAncestryPath} anyLabel="Any demographic" searchPlaceholder="Search country or region…" emptyMessage="No match" />
+      <AncestryPicker label="Demographic" path={ancestryPath} onChange={(path) => {
+        setAncestryPath(path);
+        markOption('subPopulation');
+      }} anyLabel="Any demographic" searchPlaceholder="Search country or region…" emptyMessage="No match" />
       <label className="flex items-center gap-2">
         <Checkbox checked={mixEnabled} onChange={setMixEnabled} />
         <Text as="span" size="sm">
@@ -435,10 +499,16 @@ export function EditorPage() {
           label="Breed"
           value={breed}
           options={[ANY, ...animalBreeds(kind as AnimalSpecies).map((b) => b.key)]}
-          onChange={setBreed}
+          onChange={(value) => {
+            setBreed(value);
+            markOption('breed');
+          }}
         />
       )}
-      <ParamSelect label="Size" value={size} options={SIZE_OPTIONS} onChange={setSize} />
+      <ParamSelect label="Size" value={size} options={SIZE_OPTIONS} onChange={(value) => {
+        setSize(value);
+        markOption('size');
+      }} />
       <Text as="p" size="xs" className="text-theme-text-secondary">
         {isOther
           ? 'Name the animal and describe it in the fields above; size is optional.'
@@ -467,7 +537,7 @@ export function EditorPage() {
             onChange={(e) => store.getState().setMeta({ role: e.target.value })}
           />
         </div>
-        <Button variant="outline" onClick={() => store.getState().randomizeMissing()}>
+        <Button variant="outline" onClick={() => changeSpec(() => store.getState().randomizeMissing())}>
           Randomize missing
         </Button>
         <Button variant="ghost" onClick={() => store.getState().undo()}>
@@ -483,7 +553,12 @@ export function EditorPage() {
         )}
       </div>
 
-      {/* Step tabs: enabled up to the furthest step reached; forward steps lock. */}
+      {photoDataUrl && photoPrefillCount > 0 && (
+        <Text as="p" size="sm" className="text-theme-text-secondary">
+          Photo prefilled {photoPrefillCount} editable {photoPrefillCount === 1 ? 'attribute' : 'attributes'}.
+        </Text>
+      )}
+      {/* Step tabs */}
       <div className="flex flex-wrap gap-1 border-b border-theme-border pb-2">
         {WIZARD_STEPS.map((s, i) => (
           <Button
@@ -576,7 +651,9 @@ export function EditorPage() {
                       </label>
                       <Text as="p" size="xs" className="text-theme-text-secondary">
                         {lookalike
-                          ? 'Generated images will keep this person, changing only the traits you edit below.'
+                          ? animal
+                            ? 'Keep a recognizable resemblance with small variations and your selected traits.'
+                            : 'Keep a faint resemblance with different facial features, a straight-on pose, and a plain gray shirt.'
                           : 'Off: the photo is only used to read traits — a brand-new face is generated.'}
                       </Text>
                       <button
@@ -664,9 +741,10 @@ export function EditorPage() {
                     label="Expression"
                     value={String(params.expression ?? 'neutral')}
                     options={EXPRESSIONS}
-                    onChange={(v) =>
-                      store.getState().setParams({ expression: v as never })
-                    }
+                    onChange={(v) => {
+                      store.getState().setParams({ expression: v as never });
+                      markOption('expression');
+                    }}
                   />
                   <ParamSelect
                     label="Size"
@@ -791,14 +869,14 @@ export function EditorPage() {
             // Leaving the describe step runs the AI trait-suggestion first.
             <Button
               variant="primary"
-              disabled={describe.isPending}
+              disabled={describe.isPending || analyze.isPending}
               onClick={onNextFromDescribe}
             >
               {describe.isPending ? 'Reading…' : 'Next'}
             </Button>
           ) : (
             <Button variant="primary" onClick={goNext}>
-              {stepId === 'art-style' ? 'Continue to Generate' : 'Next'}
+              {stepId === 'art-style' && step + 1 === LAST_STEP ? 'Continue to Generate' : 'Next'}
             </Button>
           )}
         </div>
