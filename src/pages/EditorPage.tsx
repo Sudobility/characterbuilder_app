@@ -30,7 +30,9 @@ import {
   visualStyleGroups,
   type AnimalDemographics,
   type AnimalSpecies,
+  DEFAULT_LOOKALIKE_LEVEL,
   type CharacterKind,
+  type LookalikeLevel,
   type CharacterSpec,
   type Demographics,
   type FaceSpec,
@@ -38,7 +40,7 @@ import {
 import { isInsufficientCredits } from '@sudobility/characterbuilder_client';
 import { usePaywall } from '../features/credits/PaywallDialog';
 import { FaceSpecGroupCard } from '@sudobility/characterbuilder_ui';
-import { AncestryPicker } from '@sudobility/characterbuilder_ui';
+import { AncestryPicker, LookalikeLevelPicker } from '@sudobility/characterbuilder_ui';
 import { pathLabel } from '@sudobility/characterbuilder_lib';
 import { ConnectedImageTile as ImageTile } from '../components/ConnectedImageTile';
 import { GalleryPage } from './GalleryPage';
@@ -63,7 +65,8 @@ import {
   TextArea,
 } from '../ui';
 
-import { HUMAN_LOOKALIKE_REFERENCE_MAX_DIM, lookalikeAttributeEdits, lookalikeCues, lookalikePrompt } from '../features/generation/lookalikePrompt';
+import { lookalikeAttributeEdits, lookalikeCues, lookalikePrompt } from '@sudobility/characterbuilder_lib';
+import { lookalikePickerText } from '../features/generation/lookalikePickerText';
 
 const COUNTS = Array.from({ length: 10 }, (_, i) => String(i + 1));
 // "Look" 1..10 → conformity 0.1..1.0: the fraction of unset traits cast to the
@@ -119,9 +122,8 @@ interface GuidedSetup {
   breed: string;
   size: string;
   photoDataUrl: string | null;
-  lookalikeReference: string | null;
   photoTraits: Record<string, unknown>;
-  lookalike: boolean;
+  lookalikeLevel: LookalikeLevel | null;
   specifiedAttributes: ReadonlySet<string>;
 }
 
@@ -209,9 +211,8 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
   const [photoError, setPhotoError] = useState<string | null>(null);
   // The uploaded headshot guides resemblance when lookalike is on.
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(guidedSetup?.photoDataUrl ?? null);
-  const [lookalikeReference, setLookalikeReference] = useState<string | null>(guidedSetup?.lookalikeReference ?? null);
   const [photoTraits, setPhotoTraits] = useState(guidedSetup?.photoTraits ?? {});
-  const [lookalike, setLookalike] = useState(guidedSetup?.lookalike ?? false);
+  const [lookalikeLevel, setLookalikeLevel] = useState<LookalikeLevel | null>(guidedSetup?.lookalikeLevel ?? null);
   const [styleGroupId, setStyleGroupId] = useState(() =>
     visualStyleGroups.find((group) => group.styles.some((style) => style.id === params.artStyle))?.id
       ?? visualStyleGroups[0]!.id
@@ -348,13 +349,9 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
     if (!file || analyze.isPending) return;
     setPhotoError(null);
     try {
-      const [image, reference] = await Promise.all([
-        fileToDownscaledDataUrl(file),
-        fileToDownscaledDataUrl(file, HUMAN_LOOKALIKE_REFERENCE_MAX_DIM),
-      ]);
+      const image = await fileToDownscaledDataUrl(file);
       // Keep the upload visible while its attributes are analyzed.
       setPhotoDataUrl(image);
-      setLookalikeReference(reference);
       setPhotoTraits({});
       const demo = demographicsForKind();
       const { spec: read } = await analyze.mutateAsync({
@@ -380,9 +377,8 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
 
   const clearPhoto = () => {
     setPhotoDataUrl(null);
-    setLookalikeReference(null);
     setPhotoTraits({});
-    setLookalike(false);
+    setLookalikeLevel(null);
     setPhotoError(null);
   };
 
@@ -390,8 +386,8 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
     setError(null);
     setJobId(null);
     const demographics = demographicsForKind();
-    const useLookalike = lookalike && !!photoDataUrl;
-    const cues = useLookalike ? lookalikeCues(animal, photoTraits) : [];
+    const level = photoDataUrl ? lookalikeLevel : null;
+    const cues = level ? lookalikeCues(animal, photoTraits) : [];
 
     // No up-front naming: a fresh /advanced run generates from the spec alone and
     // the images are named afterward (on the portrait screen). When editing a
@@ -406,10 +402,11 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
       }
     }
 
-    const originalPrompt = fromStyle || useLookalike ? description.trim() : '';
+    const originalPrompt = fromStyle || level ? description.trim() : '';
     const selectedAttributes = new Set([...(specifiedBySpec.get(spec) ?? []), ...specifiedOptions]);
-    const imageDescription = useLookalike
+    const imageDescription = level
       ? lookalikePrompt(
+          level,
           animal,
           originalPrompt,
           lookalikeAttributeEdits(
@@ -426,10 +423,10 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
       {
         kind,
         spec,
-        params,
+        params: level ? { ...params, lookalikeLevel: level } : params,
+        ...(level && photoDataUrl ? { referenceImage: photoDataUrl } : {}),
         ...(cid ? { characterId: cid } : {}),
         ...(Object.keys(demographics).length > 0 ? { demographics } : {}),
-        ...(useLookalike ? { referenceImage: animal ? photoDataUrl : lookalikeReference ?? photoDataUrl } : {}),
         ...(imageDescription ? { description: imageDescription } : {}),
       },
       {
@@ -644,18 +641,25 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
                     />
                     <div className="flex flex-col gap-2">
                       <label className="flex items-center gap-2">
-                        <Checkbox checked={lookalike} onChange={setLookalike} />
+                        <Checkbox
+                          checked={lookalikeLevel !== null}
+                          onChange={(enabled) => setLookalikeLevel(enabled ? DEFAULT_LOOKALIKE_LEVEL : null)}
+                        />
                         <Text as="span" size="sm" className="font-medium">
                           Create lookalike
                         </Text>
                       </label>
-                      <Text as="p" size="xs" className="text-theme-text-secondary">
-                        {lookalike
-                          ? animal
-                            ? 'Keep a recognizable resemblance with small variations and your selected traits.'
-                            : 'Keep a faint resemblance with different facial features, a straight-on pose, and a plain gray shirt.'
-                          : 'Off: the photo is only used to read traits — a brand-new face is generated.'}
-                      </Text>
+                      {lookalikeLevel ? (
+                        <LookalikeLevelPicker
+                          {...lookalikePickerText}
+                          value={lookalikeLevel}
+                          onChange={setLookalikeLevel}
+                        />
+                      ) : (
+                        <Text as="p" size="xs" className="text-theme-text-secondary">
+                          The photo is used to read traits.
+                        </Text>
+                      )}
                       <button
                         type="button"
                         className="self-start text-xs text-theme-text-secondary underline"

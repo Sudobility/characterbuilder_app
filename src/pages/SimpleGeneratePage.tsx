@@ -17,7 +17,9 @@ import {
   visualStyleGroups,
   type AnimalDemographics,
   type AnimalSpecies,
+  DEFAULT_LOOKALIKE_LEVEL,
   type CharacterKind,
+  type LookalikeLevel,
   type CharacterSpec,
   type Demographics,
   type FaceSpec,
@@ -31,7 +33,7 @@ import {
   type DraftStore,
 } from '@sudobility/characterbuilder_lib';
 import { usePaywall } from '../features/credits/PaywallDialog';
-import { AncestryPicker } from '@sudobility/characterbuilder_ui';
+import { AncestryPicker, LookalikeLevelPicker } from '@sudobility/characterbuilder_ui';
 import { pathForAncestry, pathLabel } from '@sudobility/characterbuilder_lib';
 import { ConnectedImageTile as ImageTile } from '../components/ConnectedImageTile';
 import { fileToDownscaledDataUrl } from '@sudobility/characterbuilder_lib';
@@ -52,7 +54,8 @@ import {
   Text,
   TextArea,
 } from '../ui';
-import { HUMAN_LOOKALIKE_REFERENCE_MAX_DIM, lookalikeAttributeEdits, lookalikeCues, lookalikePrompt } from '../features/generation/lookalikePrompt';
+import { lookalikeAttributeEdits, lookalikeCues, lookalikePrompt } from '@sudobility/characterbuilder_lib';
+import { lookalikePickerText } from '../features/generation/lookalikePickerText';
 
 const AdvancedEditor = lazy(() =>
   import('./EditorPage').then((module) => ({ default: module.EditorPage }))
@@ -141,8 +144,7 @@ export function SimpleGeneratePage() {
     setEditedEssentials((keys) => new Set([...keys, key]));
   // The uploaded headshot guides resemblance when lookalike is on.
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
-  const [lookalikeReference, setLookalikeReference] = useState<string | null>(null);
-  const [lookalike, setLookalike] = useState(false);
+  const [lookalikeLevel, setLookalikeLevel] = useState<LookalikeLevel | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
   // Essentials.
@@ -214,12 +216,8 @@ export function SimpleGeneratePage() {
     if (!file || analyze.isPending) return;
     setPhotoError(null);
     try {
-      const [image, reference] = await Promise.all([
-        fileToDownscaledDataUrl(file),
-        fileToDownscaledDataUrl(file, HUMAN_LOOKALIKE_REFERENCE_MAX_DIM),
-      ]);
+      const image = await fileToDownscaledDataUrl(file);
       setPhotoDataUrl(image);
-      setLookalikeReference(reference);
       setPhotoSpec({});
       const { spec: read } = await analyze.mutateAsync({ image, kind });
       setPhotoSpec(read);
@@ -235,9 +233,8 @@ export function SimpleGeneratePage() {
 
   const clearPhoto = () => {
     setPhotoDataUrl(null);
-    setLookalikeReference(null);
     setPhotoSpec({});
-    setLookalike(false);
+    setLookalikeLevel(null);
     setPhotoError(null);
   };
 
@@ -301,18 +298,21 @@ export function SimpleGeneratePage() {
     const demographics = demographicsFrom();
     const draft = generationDraft();
     const text = prompt.trim();
-    const useLookalike = lookalike && !!photoDataUrl;
-    const cues = useLookalike ? lookalikeCues(animal, photoSpec) : [];
-    const description = useLookalike
-      ? lookalikePrompt(animal, text, lookalikeAttributeEdits(
+    const level = photoDataUrl ? lookalikeLevel : null;
+    const cues = level ? lookalikeCues(animal, photoSpec) : [];
+    const description = level
+      ? lookalikePrompt(level, animal, text, lookalikeAttributeEdits(
           featureGroupsFor(kind), { ...draft.spec, ...demographics }, specifiedAttributes
         ), cues, photoSpec.sex)
       : text;
     generate.mutate(
       {
         ...draft,
+        ...(level && photoDataUrl ? {
+          referenceImage: photoDataUrl,
+          params: { ...draft.params, lookalikeLevel: level },
+        } : {}),
         description,
-        ...(useLookalike ? { referenceImage: animal ? photoDataUrl : lookalikeReference ?? photoDataUrl } : {}),
         ...(Object.keys(demographics).length > 0 ? { demographics } : {}),
       },
       {
@@ -339,9 +339,8 @@ export function SimpleGeneratePage() {
             breed,
             size,
             photoDataUrl,
-            lookalikeReference,
             photoTraits: photoSpec,
-            lookalike,
+            lookalikeLevel,
             specifiedAttributes,
           }}
         />
@@ -445,18 +444,25 @@ export function SimpleGeneratePage() {
                   />
                   <div className="flex flex-col gap-2">
                     <label className="flex items-center gap-2">
-                      <Checkbox checked={lookalike} onChange={setLookalike} />
+                      <Checkbox
+                        checked={lookalikeLevel !== null}
+                        onChange={(enabled) => setLookalikeLevel(enabled ? DEFAULT_LOOKALIKE_LEVEL : null)}
+                      />
                       <Text as="span" size="sm" className="font-medium">
                         Create lookalike
                       </Text>
                     </label>
-                    <Text as="p" size="xs" className="text-theme-text-secondary">
-                      {lookalike
-                        ? animal
-                          ? 'Keep a recognizable resemblance with small variations and your selected traits.'
-                          : 'Keep a faint resemblance with different facial features, a straight-on pose, and a plain gray shirt.'
-                        : 'Off: the photo is only used to read traits — a brand-new face is generated.'}
-                    </Text>
+                    {lookalikeLevel ? (
+                      <LookalikeLevelPicker
+                        {...lookalikePickerText}
+                        value={lookalikeLevel}
+                        onChange={setLookalikeLevel}
+                      />
+                    ) : (
+                      <Text as="p" size="xs" className="text-theme-text-secondary">
+                        The photo is used to read traits.
+                      </Text>
+                    )}
                     <button
                       type="button"
                       className="self-start text-xs text-theme-text-secondary underline"
