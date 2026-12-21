@@ -11,8 +11,6 @@ import {
 import {
   ANIMAL_SIZES,
   SEXES,
-  type FormaHead,
-  type HairStyle,
   animalBreeds,
   isAnimalKind,
   isOtherAnimalKind,
@@ -59,7 +57,7 @@ import {
 import { lookalikeAttributeEdits, lookalikeCues, lookalikePrompt } from '@sudobility/characterbuilder_lib';
 import { lookalikePickerText } from '../features/generation/lookalikePickerText';
 import { ApprovedHead, HeadBuilder, HairstylePicker } from '@sudobility/characterbuilder_ui';
-import { useHeadDraft } from '@sudobility/characterbuilder_lib';
+import { useHeadDraft, useHeadEdits } from '@sudobility/characterbuilder_lib';
 
 const AdvancedEditor = lazy(() =>
   import('./EditorPage').then((module) => ({ default: module.EditorPage }))
@@ -133,8 +131,7 @@ export function SimpleGeneratePage() {
   const [advancedDraft, setAdvancedDraft] = useState<DraftStore | null>(null);
 
   const [step, setStep] = useState<'prompt' | 'essentials' | 'head' | 'style'>('prompt');
-  const [headSettings, setHeadSettings] = useState<FormaHead>();
-  const [hairStyle, setHairStyle] = useState<HairStyle>();
+  const headEdits = useHeadEdits();
   const [prompt, setPrompt] = useState('');
   // Human or an animal species. Drives describe/analyze/generate + which
   // essentials show (humans get sex/ancestry/look; animals get breed/size).
@@ -284,12 +281,6 @@ export function SimpleGeneratePage() {
     } else {
       if (sex !== SEX_ANY) spec.sex = sex;
       else if (editedEssentials.has('sex')) delete spec.sex;
-      if (editedEssentials.has('hairStyle')) {
-        delete spec.hairStyleDetails;
-        if (hairStyle) spec.hairStyle = hairStyle;
-        else delete spec.hairStyle;
-      }
-      if (headSettings) spec.head3d = headSettings;
     }
 
     const params: GenerationParams = {
@@ -300,7 +291,7 @@ export function SimpleGeneratePage() {
       artStyle,
       conformity: look === LOOK_ANY ? 0 : Number(look) / 10,
     };
-    return { kind, spec: spec as CharacterSpec, params };
+    return { kind, spec: (animal ? spec : headEdits.apply(spec as FaceSpec)) as CharacterSpec, params };
   };
 
   const draftForHead = animal ? undefined : generationDraft();
@@ -406,6 +397,7 @@ export function SimpleGeneratePage() {
                   value={kind}
                   onValueChange={(v) => {
                     setKind(v as CharacterKind);
+                    headEdits.reset();
                     setPhotoSpec({});
                     setDescribedSpec({});
                   }}
@@ -616,13 +608,11 @@ export function SimpleGeneratePage() {
 
       {step === 'head' && resolvedHeadSpec && (
         <>
-          <HairstylePicker assetBase={import.meta.env.BASE_URL} value={(draftForHead?.spec as FaceSpec | undefined)?.hairStyle}
+          <HairstylePicker assetBase={import.meta.env.BASE_URL} sex={(draftForHead?.spec as FaceSpec | undefined)?.sex} value={(draftForHead?.spec as FaceSpec | undefined)?.hairStyle}
             onChange={(style) => {
-              setHairStyle(style);
-              markEssential('hairStyle');
-              setHeadSettings((settings) => settings && { ...settings, groom: undefined });
+              headEdits.selectHairstyle(style);
             }} />
-          <HeadBuilder assetBase={import.meta.env.BASE_URL} spec={resolvedHeadSpec} onChange={setHeadSettings}
+          <HeadBuilder assetBase={import.meta.env.BASE_URL} spec={resolvedHeadSpec} onChange={headEdits.setSettings}
             onApprove={(render) => {
               head.approve(render);
               setStep('style');

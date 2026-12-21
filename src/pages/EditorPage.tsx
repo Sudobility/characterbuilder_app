@@ -693,7 +693,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
       )}
 
       {hairStep && <HairstylePicker assetBase={import.meta.env.BASE_URL}
-        value={(spec as FaceSpec).hairStyle} onChange={(style) => set('hairStyle', style)}
+        sex={(spec as FaceSpec).sex} value={(spec as FaceSpec).hairStyle} onChange={(style) => set('hairStyle', style)}
         details={(spec as FaceSpec).hairStyleDetails} onDetailsChange={(details) => set('hairStyleDetails', details)} />}
       {group && (
         <FaceSpecGroupCard

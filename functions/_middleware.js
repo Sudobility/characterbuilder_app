@@ -8,4 +8,6 @@
  */
 import { createSeoMiddleware } from '@sudobility/seo_lib/middleware';
 
-export const onRequest = createSeoMiddleware();
+export const onRequest = createSeoMiddleware({
+  rewrite: ({ url, next }) => url.pathname === '/head-viewer' ? next() : undefined,
+});
