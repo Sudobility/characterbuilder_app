@@ -11,6 +11,8 @@ import {
 import {
   ANIMAL_SIZES,
   SEXES,
+  type FormaHead,
+  type HairStyle,
   animalBreeds,
   isAnimalKind,
   isOtherAnimalKind,
@@ -56,6 +58,8 @@ import {
 } from '../ui';
 import { lookalikeAttributeEdits, lookalikeCues, lookalikePrompt } from '@sudobility/characterbuilder_lib';
 import { lookalikePickerText } from '../features/generation/lookalikePickerText';
+import { ApprovedHead, HeadBuilder, HairstylePicker } from '@sudobility/characterbuilder_ui';
+import { useHeadDraft } from '@sudobility/characterbuilder_lib';
 
 const AdvancedEditor = lazy(() =>
   import('./EditorPage').then((module) => ({ default: module.EditorPage }))
@@ -128,8 +132,9 @@ export function SimpleGeneratePage() {
   const allowAdvanced = searchParams.get('allow_advanced') === 'true';
   const [advancedDraft, setAdvancedDraft] = useState<DraftStore | null>(null);
 
-  // Prompt → essentials → style, followed by the full editor when enabled.
-  const [step, setStep] = useState<'prompt' | 'essentials' | 'style'>('prompt');
+  const [step, setStep] = useState<'prompt' | 'essentials' | 'head' | 'style'>('prompt');
+  const [headSettings, setHeadSettings] = useState<FormaHead>();
+  const [hairStyle, setHairStyle] = useState<HairStyle>();
   const [prompt, setPrompt] = useState('');
   // Human or an animal species. Drives describe/analyze/generate + which
   // essentials show (humans get sex/ancestry/look; animals get breed/size).
@@ -279,6 +284,12 @@ export function SimpleGeneratePage() {
     } else {
       if (sex !== SEX_ANY) spec.sex = sex;
       else if (editedEssentials.has('sex')) delete spec.sex;
+      if (editedEssentials.has('hairStyle')) {
+        delete spec.hairStyleDetails;
+        if (hairStyle) spec.hairStyle = hairStyle;
+        else delete spec.hairStyle;
+      }
+      if (headSettings) spec.head3d = headSettings;
     }
 
     const params: GenerationParams = {
@@ -292,7 +303,19 @@ export function SimpleGeneratePage() {
     return { kind, spec: spec as CharacterSpec, params };
   };
 
+  const draftForHead = animal ? undefined : generationDraft();
+  const head = useHeadDraft(draftForHead ? {
+    spec: draftForHead.spec as FaceSpec,
+    demographics: demographicsFrom() as Demographics,
+    conformity: draftForHead.params.conformity,
+  } : undefined);
+  const { previewSpec: resolvedHeadSpec, approvedReference } = head;
+
   const onGenerate = () => {
+    if (!animal && !approvedReference) {
+      setStep('head');
+      return;
+    }
     setError(null);
     setJobId(null);
     const demographics = demographicsFrom();
@@ -300,7 +323,7 @@ export function SimpleGeneratePage() {
     const text = prompt.trim();
     const level = photoDataUrl ? lookalikeLevel : null;
     const cues = level ? lookalikeCues(animal, photoSpec) : [];
-    const description = level
+    const description = level && !approvedReference
       ? lookalikePrompt(level, animal, text, lookalikeAttributeEdits(
           featureGroupsFor(kind), { ...draft.spec, ...demographics }, specifiedAttributes
         ), cues, photoSpec.sex)
@@ -308,10 +331,10 @@ export function SimpleGeneratePage() {
     generate.mutate(
       {
         ...draft,
-        ...(level && photoDataUrl ? {
-          referenceImage: photoDataUrl,
-          params: { ...draft.params, lookalikeLevel: level },
-        } : {}),
+        spec: resolvedHeadSpec ?? draft.spec,
+        params: { ...draft.params, ...(level ? { lookalikeLevel: level } : {}) },
+        approvedHead: approvedReference,
+        ...(level && photoDataUrl ? { referenceImage: photoDataUrl } : {}),
         description,
         ...(Object.keys(demographics).length > 0 ? { demographics } : {}),
       },
@@ -358,14 +381,13 @@ export function SimpleGeneratePage() {
         : `Generate (${n} credit${n > 1 ? 's' : ''})`;
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 pb-16">
+    <div className={`mx-auto flex w-full flex-col gap-6 pb-16 ${step === 'head' ? 'max-w-5xl' : 'max-w-2xl'}`}>
       <div className="flex flex-col gap-1">
         <Heading level={1} size="2xl">
           Create a character
         </Heading>
         <Text as="p" size="sm" className="text-theme-text-secondary">
-          Describe who you want in your own words. We'll read the details, ask a
-          couple of essentials, and generate — everything else is filled in for you.
+          Describe who you want to create. For a human character, you can review the 3D head before generating a portrait.
         </Text>
       </div>
 
@@ -583,8 +605,8 @@ export function SimpleGeneratePage() {
                 <Button variant="ghost" onClick={() => setStep('prompt')}>
                   Back
                 </Button>
-                <Button variant="primary" onClick={() => setStep('style')}>
-                  Next: art style
+                <Button variant="primary" onClick={() => setStep(animal || allowAdvanced ? 'style' : 'head')}>
+                  {animal || allowAdvanced ? 'Next: art style' : 'Next: hairstyle and 3D head'}
                 </Button>
               </div>
             </div>
@@ -592,8 +614,26 @@ export function SimpleGeneratePage() {
         </Card>
       )}
 
+      {step === 'head' && resolvedHeadSpec && (
+        <>
+          <HairstylePicker assetBase={import.meta.env.BASE_URL} value={(draftForHead?.spec as FaceSpec | undefined)?.hairStyle}
+            onChange={(style) => {
+              setHairStyle(style);
+              markEssential('hairStyle');
+              setHeadSettings((settings) => settings && { ...settings, groom: undefined });
+            }} />
+          <HeadBuilder assetBase={import.meta.env.BASE_URL} spec={resolvedHeadSpec} onChange={setHeadSettings}
+            onApprove={(render) => {
+              head.approve(render);
+              setStep('style');
+            }} />
+          <Button variant="ghost" onClick={() => setStep('essentials')}>Back to essentials</Button>
+        </>
+      )}
+
       {step === 'style' && (
         <>
+          {approvedReference && <ApprovedHead render={approvedReference} />}
           <section className="flex flex-col gap-4 rounded-lg border border-theme-border bg-theme-bg-primary p-4 sm:p-5">
             <div>
               <Heading level={2} size="lg">
@@ -654,7 +694,7 @@ export function SimpleGeneratePage() {
           )}
 
           <div className="flex items-center justify-between">
-            <Button variant="ghost" disabled={busy} onClick={() => setStep('essentials')}>
+            <Button variant="ghost" disabled={busy} onClick={() => setStep(animal || allowAdvanced ? 'essentials' : 'head')}>
               Back
             </Button>
             <Button
@@ -664,7 +704,7 @@ export function SimpleGeneratePage() {
                 ? () => setAdvancedDraft(createDraftStore(generationDraft()))
                 : onGenerate}
             >
-              {allowAdvanced ? 'Next' : genLabel}
+              {allowAdvanced ? 'Next' : !animal && !approvedReference ? 'Build 3D head first' : genLabel}
             </Button>
           </div>
 

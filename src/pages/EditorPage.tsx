@@ -67,6 +67,8 @@ import {
 
 import { lookalikeAttributeEdits, lookalikeCues, lookalikePrompt } from '@sudobility/characterbuilder_lib';
 import { lookalikePickerText } from '../features/generation/lookalikePickerText';
+import { ApprovedHead, HeadBuilder, HairstylePicker } from '@sudobility/characterbuilder_ui';
+import { useHeadDraft } from '@sudobility/characterbuilder_lib';
 
 const COUNTS = Array.from({ length: 10 }, (_, i) => String(i + 1));
 // "Look" 1..10 → conformity 0.1..1.0: the fraction of unset traits cast to the
@@ -149,9 +151,10 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
     return [
       { id: 'describe', title: 'Describe the character' },
       ...(fromStyle ? [artStyleStep, ...attributes] : [...attributes, artStyleStep]),
+      ...(animal ? [] : [{ id: 'head-3d', title: 'Build 3D Head' }]),
       { id: 'generate', title: 'Generate' },
     ];
-  }, [fromStyle, groups]);
+  }, [animal, fromStyle, groups]);
   const LAST_STEP = WIZARD_STEPS.length - 1;
   // The feature group whose `extra` slot hosts the demographic/breed picker.
   const demoGroupId = animal ? 'animal-basics' : 'demographics';
@@ -382,9 +385,20 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
     setPhotoError(null);
   };
 
+  // Use the same resolved traits for the mesh and every portrait in this batch.
+  const humanDemo = animal ? undefined : buildDemographics();
+  const head = useHeadDraft(humanDemo ? {
+    spec: spec as FaceSpec, demographics: humanDemo, conformity: params.conformity,
+  } : undefined);
+  const { previewSpec: resolvedHeadSpec, approvedReference } = head;
+
   const onGenerate = async () => {
     setError(null);
     setJobId(null);
+    if (!animal && !approvedReference) {
+      setStep(WIZARD_STEPS.findIndex((item) => item.id === 'head-3d'));
+      return;
+    }
     const demographics = demographicsForKind();
     const level = photoDataUrl ? lookalikeLevel : null;
     const cues = level ? lookalikeCues(animal, photoTraits) : [];
@@ -395,7 +409,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
     const cid = characterId ?? id;
     if (cid) {
       try {
-        await update.mutateAsync({ id: cid, req: { spec } });
+        await update.mutateAsync({ id: cid, req: { spec: head.persistedSpec ?? spec } });
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Could not save the character');
         return;
@@ -404,7 +418,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
 
     const originalPrompt = fromStyle || level ? description.trim() : '';
     const selectedAttributes = new Set([...(specifiedBySpec.get(spec) ?? []), ...specifiedOptions]);
-    const imageDescription = level
+    const imageDescription = level && !approvedReference
       ? lookalikePrompt(
           level,
           animal,
@@ -422,8 +436,9 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
     generate.mutate(
       {
         kind,
-        spec,
-        params: level ? { ...params, lookalikeLevel: level } : params,
+        spec: resolvedHeadSpec ?? spec,
+        params: { ...params, ...(level ? { lookalikeLevel: level } : {}) },
+        approvedHead: approvedReference,
         ...(level && photoDataUrl ? { referenceImage: photoDataUrl } : {}),
         ...(cid ? { characterId: cid } : {}),
         ...(Object.keys(demographics).length > 0 ? { demographics } : {}),
@@ -450,6 +465,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
 
   const stepId = WIZARD_STEPS[Math.min(step, LAST_STEP)]!.id;
   const group = groups.find((g) => g.id === stepId);
+  const hairStep = !animal && group?.id === 'hair';
   const generating =
     generate.isPending || jobActive || update.isPending;
   const genLabel =
@@ -676,12 +692,25 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
         </Card>
       )}
 
+      {hairStep && <HairstylePicker assetBase={import.meta.env.BASE_URL}
+        value={(spec as FaceSpec).hairStyle} onChange={(style) => set('hairStyle', style)}
+        details={(spec as FaceSpec).hairStyleDetails} onDetailsChange={(details) => set('hairStyleDetails', details)} />}
       {group && (
         <FaceSpecGroupCard
-          group={group}
+          group={hairStep ? { ...group, features: group.features.filter((feature) => feature.key !== 'hairStyle') } : group}
           spec={spec}
           set={set}
           extra={group.id === demoGroupId ? demoExtra : undefined}
+        />
+      )}
+
+      {stepId === 'head-3d' && resolvedHeadSpec && (
+        <HeadBuilder assetBase={import.meta.env.BASE_URL} spec={resolvedHeadSpec}
+          onChange={(settings) => set('head3d', settings)}
+          onApprove={(render) => {
+            head.approve(render);
+            goNext();
+          }}
         />
       )}
 
@@ -716,6 +745,8 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
           </div>
         </section>
       )}
+
+      {stepId === 'generate' && approvedReference && <ApprovedHead render={approvedReference} />}
 
       {stepId === 'generate' && (
         <div className="flex flex-col gap-4">
@@ -867,9 +898,9 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
           </Button>
           {step === LAST_STEP ? (
             <Button variant="primary" disabled={generating} onClick={onGenerate}>
-              {genLabel}
+              {!animal && !approvedReference ? 'Build 3D head first' : genLabel}
             </Button>
-          ) : stepId === 'describe' ? (
+          ) : stepId === 'head-3d' ? null : stepId === 'describe' ? (
             // Leaving the describe step runs the AI trait-suggestion first.
             <Button
               variant="primary"

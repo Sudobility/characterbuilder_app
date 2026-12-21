@@ -5,3 +5,7 @@ dist/
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Generated from the pinned Forma release
+/public/forma/
+/public/hairstyles/

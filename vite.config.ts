@@ -52,6 +52,7 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
+      input: { app: p('./index.html'), headViewer: p('./head-viewer.html') },
       output: {
         // Split the large, rarely-changing vendor libraries into their own
         // long-cacheable chunks so a page edit doesn't bust the whole bundle,

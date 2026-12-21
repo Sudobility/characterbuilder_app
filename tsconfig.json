@@ -22,7 +22,20 @@
       "node"
     ],
     "baseUrl": ".",
-    "paths": {}
+    "paths": {
+      "@sudobility/characterbuilder_types": [
+        "./node_modules/@sudobility/characterbuilder_types"
+      ],
+      "@sudobility/characterbuilder_client": [
+        "./node_modules/@sudobility/characterbuilder_client"
+      ],
+      "@sudobility/characterbuilder_lib": [
+        "./node_modules/@sudobility/characterbuilder_lib"
+      ],
+      "@sudobility/characterbuilder_ui": [
+        "./node_modules/@sudobility/characterbuilder_ui"
+      ]
+    }
   },
   "include": [
     "src",
