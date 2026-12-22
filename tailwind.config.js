@@ -6,7 +6,7 @@ export default {
   content: [
     './index.html',
     './head-viewer.html',
-    '../characterbuilder_ui/src/components/head/**/*.{ts,tsx}',
+    '../characterbuilder_ui/src/components/**/*.{ts,tsx}',
     './src/**/*.{ts,tsx}',
     // Scope to each package's compiled `dist` (not `**`): the sudobility UI
     // libs are bun-linked to sibling checkouts during local dev, and a bare

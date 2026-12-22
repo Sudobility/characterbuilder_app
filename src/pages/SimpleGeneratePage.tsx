@@ -1,12 +1,11 @@
+import { useSetPageConfig } from '@sudobility/building_blocks';
 import { lazy, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useLocalizedNavigate } from '../routing';
 import {
   isInsufficientCredits,
   useAnalyze,
   useDescribe,
   useGenerate,
-  useGeneration,
 } from '@sudobility/characterbuilder_client';
 import {
   ANIMAL_SIZES,
@@ -35,7 +34,7 @@ import {
 import { usePaywall } from '../features/credits/PaywallDialog';
 import { AncestryPicker, LookalikeLevelPicker } from '@sudobility/characterbuilder_ui';
 import { pathForAncestry, pathLabel } from '@sudobility/characterbuilder_lib';
-import { ConnectedImageTile as ImageTile } from '../components/ConnectedImageTile';
+import { GenerationResultsPage } from './GenerationResultsPage';
 import { fileToDownscaledDataUrl } from '@sudobility/characterbuilder_lib';
 import {
   Button,
@@ -56,8 +55,8 @@ import {
 } from '../ui';
 import { lookalikeAttributeEdits, lookalikeCues, lookalikePrompt } from '@sudobility/characterbuilder_lib';
 import { lookalikePickerText } from '../features/generation/lookalikePickerText';
-import { ApprovedHead, HeadBuilder, HairstylePicker } from '@sudobility/characterbuilder_ui';
-import { useHeadDraft, useHeadEdits } from '@sudobility/characterbuilder_lib';
+import { HairstylePicker, WizardLayout } from '@sudobility/characterbuilder_ui';
+import { useHeadEdits, usePhotoHairstyle } from '@sudobility/characterbuilder_lib';
 
 const AdvancedEditor = lazy(() =>
   import('./EditorPage').then((module) => ({ default: module.EditorPage }))
@@ -125,12 +124,13 @@ function Field(props: {
 }
 
 export function SimpleGeneratePage() {
-  const { navigate } = useLocalizedNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const resultsId = searchParams.get('generation');
   const allowAdvanced = searchParams.get('allow_advanced') === 'true';
   const [advancedDraft, setAdvancedDraft] = useState<DraftStore | null>(null);
 
-  const [step, setStep] = useState<'prompt' | 'essentials' | 'head' | 'style'>('prompt');
+  const [step, setStep] = useState<'prompt' | 'essentials' | 'hair' | 'style'>('prompt');
+  useSetPageConfig({ layoutMode: 'full', maxWidth: 'full', contentPadding: 'none', scrollable: false });
   const headEdits = useHeadEdits();
   const [prompt, setPrompt] = useState('');
   // Human or an animal species. Drives describe/analyze/generate + which
@@ -146,6 +146,7 @@ export function SimpleGeneratePage() {
     setEditedEssentials((keys) => new Set([...keys, key]));
   // The uploaded headshot guides resemblance when lookalike is on.
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
+  const photoHairstyle = usePhotoHairstyle(photoDataUrl, !animal);
   const [lookalikeLevel, setLookalikeLevel] = useState<LookalikeLevel | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
@@ -168,17 +169,14 @@ export function SimpleGeneratePage() {
   );
   const [count, setCount] = useState('1');
 
-  const [jobId, setJobId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const openPaywall = usePaywall();
 
   const describe = useDescribe();
   const analyze = useAnalyze();
   const generate = useGenerate();
-  const { data: job } = useGeneration(jobId ?? undefined);
-  const jobActive = !!jobId && job?.status !== 'succeeded' && job?.status !== 'failed';
 
-  const busy = describe.isPending || generate.isPending || jobActive;
+  const busy = describe.isPending || generate.isPending;
 
   const demographicsFrom = (): Demographics | AnimalDemographics => {
     if (animal) {
@@ -219,6 +217,7 @@ export function SimpleGeneratePage() {
     setPhotoError(null);
     try {
       const image = await fileToDownscaledDataUrl(file);
+      photoHairstyle.reset();
       setPhotoDataUrl(image);
       setPhotoSpec({});
       const { spec: read } = await analyze.mutateAsync({ image, kind });
@@ -234,6 +233,7 @@ export function SimpleGeneratePage() {
   };
 
   const clearPhoto = () => {
+    photoHairstyle.reset();
     setPhotoDataUrl(null);
     setPhotoSpec({});
     setLookalikeLevel(null);
@@ -294,43 +294,38 @@ export function SimpleGeneratePage() {
     return { kind, spec: (animal ? spec : headEdits.apply(spec as FaceSpec)) as CharacterSpec, params };
   };
 
-  const draftForHead = animal ? undefined : generationDraft();
-  const head = useHeadDraft(draftForHead ? {
-    spec: draftForHead.spec as FaceSpec,
-    demographics: demographicsFrom() as Demographics,
-    conformity: draftForHead.params.conformity,
-  } : undefined);
-  const { previewSpec: resolvedHeadSpec, approvedReference } = head;
-
+  const hairDraft = animal ? undefined : generationDraft();
   const onGenerate = () => {
-    if (!animal && !approvedReference) {
-      setStep('head');
-      return;
-    }
     setError(null);
-    setJobId(null);
     const demographics = demographicsFrom();
     const draft = generationDraft();
+    const requestedHairstyle = photoHairstyle.usesCatalog ? (draft.spec as FaceSpec).hairStyle : undefined;
     const text = prompt.trim();
     const level = photoDataUrl ? lookalikeLevel : null;
-    const cues = level ? lookalikeCues(animal, photoSpec) : [];
-    const description = level && !approvedReference
+    const cues = level ? lookalikeCues(animal, photoSpec, !requestedHairstyle) : [];
+    const description = level
       ? lookalikePrompt(level, animal, text, lookalikeAttributeEdits(
-          featureGroupsFor(kind), { ...draft.spec, ...demographics }, specifiedAttributes
+          featureGroupsFor(kind), { ...draft.spec, ...demographics },
+          new Set([...specifiedAttributes, ...(requestedHairstyle ? ['hairStyle'] : [])])
         ), cues, photoSpec.sex)
       : text;
     generate.mutate(
       {
         ...draft,
-        spec: resolvedHeadSpec ?? draft.spec,
-        params: { ...draft.params, ...(level ? { lookalikeLevel: level } : {}) },
-        approvedHead: approvedReference,
-        ...(level && photoDataUrl ? { referenceImage: photoDataUrl } : {}),
+        params: { ...draft.params, ...(level ? { lookalikeLevel: level } : {}),
+          ...(photoHairstyle.selected ? { preservePhotoHairstyle: true as const } : {}),
+          ...(requestedHairstyle ? { requestedHairstyle } : {}),
+        },
+        ...((level || photoHairstyle.selected) && photoDataUrl ? { referenceImage: photoDataUrl } : {}),
         description,
         ...(Object.keys(demographics).length > 0 ? { demographics } : {}),
       },
       {
-        onSuccess: (g) => setJobId(g.id),
+        onSuccess: ({ id }) => setSearchParams((current) => {
+          const next = new URLSearchParams(current);
+          next.set('generation', id);
+          return next;
+        }),
         onError: (e) => {
           if (isInsufficientCredits(e)) {
             setError(null);
@@ -362,26 +357,45 @@ export function SimpleGeneratePage() {
     );
   }
 
+  if (resultsId) {
+    return <GenerationResultsPage id={resultsId} onBack={() => setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete('generation');
+      return next;
+    }, { replace: true })} />;
+  }
+
   const n = Number(count);
-  const genLabel = generate.isPending
-    ? 'Enqueuing…'
-    : jobActive
-        ? job?.status === 'running'
-          ? 'Rendering…'
-          : 'Queued…'
-        : `Generate (${n} credit${n > 1 ? 's' : ''})`;
+  const genLabel = generate.isPending ? 'Enqueuing…' : `Generate (${n} credit${n > 1 ? 's' : ''})`;
+
+  const back = step === 'essentials' ? 'prompt' : step === 'hair' ? 'essentials'
+    : animal || allowAdvanced ? 'essentials' : 'hair';
+  const actions = <>
+    {step !== 'prompt'
+      ? <Button variant="ghost" disabled={busy} onClick={() => setStep(back)}>Back</Button>
+      : <span />}
+    {step === 'prompt' ? (
+      <Button variant="primary" onClick={onContinue}
+        disabled={(!prompt.trim() && !photoDataUrl) || describe.isPending || analyze.isPending}>
+        {describe.isPending ? 'Reading prompt…' : 'Continue'}
+      </Button>
+    ) : step === 'essentials' ? (
+      <Button variant="primary" onClick={() => setStep(animal || allowAdvanced ? 'style' : 'hair')}>
+        {animal || allowAdvanced ? 'Next: art style' : 'Next: hairstyle'}
+      </Button>
+    ) : step === 'hair' ? (
+      <Button variant="primary" onClick={() => setStep('style')}>Next: art style</Button>
+    ) : (
+      <Button variant="primary" disabled={busy}
+        onClick={allowAdvanced ? () => setAdvancedDraft(createDraftStore(generationDraft())) : onGenerate}>
+        {allowAdvanced ? 'Next' : genLabel}
+      </Button>
+    )}
+  </>;
 
   return (
-    <div className={`mx-auto flex w-full flex-col gap-6 pb-16 ${step === 'head' ? 'max-w-5xl' : 'max-w-2xl'}`}>
-      <div className="flex flex-col gap-1">
-        <Heading level={1} size="2xl">
-          Create a character
-        </Heading>
-        <Text as="p" size="sm" className="text-theme-text-secondary">
-          Describe who you want to create. For a human character, you can review the 3D head before generating a portrait.
-        </Text>
-      </div>
-
+    <WizardLayout step={step} actions={actions} wide={step === 'hair'}
+      header={<Heading level={1} size="2xl">Create a character</Heading>}>
       {step === 'prompt' && (
         <Card>
           <CardHeader>
@@ -488,15 +502,6 @@ export function SimpleGeneratePage() {
                 </div>
               )}
 
-              <div className="flex justify-end">
-                <Button
-                  variant="primary"
-                  disabled={(!prompt.trim() && !photoDataUrl) || describe.isPending || analyze.isPending}
-                  onClick={onContinue}
-                >
-                  {describe.isPending ? 'Reading prompt…' : 'Continue'}
-                </Button>
-              </div>
             </div>
           </CardContent>
         </Card>
@@ -593,37 +598,19 @@ export function SimpleGeneratePage() {
                 )}
               </div>
 
-              <div className="flex items-center justify-between">
-                <Button variant="ghost" onClick={() => setStep('prompt')}>
-                  Back
-                </Button>
-                <Button variant="primary" onClick={() => setStep(animal || allowAdvanced ? 'style' : 'head')}>
-                  {animal || allowAdvanced ? 'Next: art style' : 'Next: hairstyle and 3D head'}
-                </Button>
-              </div>
             </div>
           </CardContent>
         </Card>
       )}
 
-      {step === 'head' && resolvedHeadSpec && (
-        <>
-          <HairstylePicker assetBase={import.meta.env.BASE_URL} sex={(draftForHead?.spec as FaceSpec | undefined)?.sex} value={(draftForHead?.spec as FaceSpec | undefined)?.hairStyle}
-            onChange={(style) => {
-              headEdits.selectHairstyle(style);
-            }} />
-          <HeadBuilder assetBase={import.meta.env.BASE_URL} spec={resolvedHeadSpec} onChange={headEdits.setSettings}
-            onApprove={(render) => {
-              head.approve(render);
-              setStep('style');
-            }} />
-          <Button variant="ghost" onClick={() => setStep('essentials')}>Back to essentials</Button>
-        </>
+      {step === 'hair' && (
+        <HairstylePicker assetBase={import.meta.env.BASE_URL} sex={(hairDraft?.spec as FaceSpec | undefined)?.sex}
+          value={(hairDraft?.spec as FaceSpec | undefined)?.hairStyle} photo={photoHairstyle.choice}
+            onChange={(style) => { photoHairstyle.selectCatalog(); headEdits.selectHairstyle(style); }} />
       )}
 
       {step === 'style' && (
         <>
-          {approvedReference && <ApprovedHead render={approvedReference} />}
           <section className="flex flex-col gap-4 rounded-lg border border-theme-border bg-theme-bg-primary p-4 sm:p-5">
             <div>
               <Heading level={2} size="lg">
@@ -683,75 +670,8 @@ export function SimpleGeneratePage() {
             </Text>
           )}
 
-          <div className="flex items-center justify-between">
-            <Button variant="ghost" disabled={busy} onClick={() => setStep(animal || allowAdvanced ? 'essentials' : 'head')}>
-              Back
-            </Button>
-            <Button
-              variant="primary"
-              disabled={busy}
-              onClick={allowAdvanced
-                ? () => setAdvancedDraft(createDraftStore(generationDraft()))
-                : onGenerate}
-            >
-              {allowAdvanced ? 'Next' : !animal && !approvedReference ? 'Build 3D head first' : genLabel}
-            </Button>
-          </div>
-
-          {jobId && (
-            <Card>
-              <CardHeader>
-                <Heading level={2} size="lg">
-                  Results
-                </Heading>
-              </CardHeader>
-              <CardContent>
-                {jobActive && (
-                  <Text as="p" size="sm" className="text-theme-text-secondary">
-                    {job?.status === 'running'
-                      ? `Rendering ${n} image${n > 1 ? 's' : ''}…`
-                      : 'Queued…'}{' '}
-                    This can take a while.
-                  </Text>
-                )}
-                {job && job.images.length > 0 && (
-                  <>
-                    <Text as="p" size="sm" className="mb-2 text-theme-text-secondary">
-                      Tap an image to view it and keep it as a named character.
-                    </Text>
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                      {job.images.map((img) => (
-                        <ImageTile
-                          key={img.id}
-                          imageId={img.id}
-                          alt="generated portrait"
-                          onClick={() =>
-                            navigate(`/portrait/${img.id}`, {
-                              state: { spec: img.spec ?? generationDraft().spec },
-                            })
-                          }
-                        />
-                      ))}
-                    </div>
-                  </>
-                )}
-                {job?.status === 'failed' && (
-                  <Text as="p" size="sm" className="text-red-500">
-                    {job.error ?? 'Generation failed'}
-                  </Text>
-                )}
-                {job?.status === 'succeeded' && (
-                  <div className="mt-3">
-                    <Button variant="secondary" onClick={() => navigate('/dashboard/gallery')}>
-                      View in gallery
-                    </Button>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          )}
         </>
       )}
-    </div>
+    </WizardLayout>
   );
 }

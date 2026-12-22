@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { useLocalizedNavigate } from '../routing';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { LocalizedLink } from '../routing';
 import {
   useAnalyze,
   useCharacter,
   useDescribe,
   useGenerate,
-  useGeneration,
   useUpdateCharacter,
 } from '@sudobility/characterbuilder_client';
 import {
@@ -42,7 +40,7 @@ import { usePaywall } from '../features/credits/PaywallDialog';
 import { FaceSpecGroupCard } from '@sudobility/characterbuilder_ui';
 import { AncestryPicker, LookalikeLevelPicker } from '@sudobility/characterbuilder_ui';
 import { pathLabel } from '@sudobility/characterbuilder_lib';
-import { ConnectedImageTile as ImageTile } from '../components/ConnectedImageTile';
+import { GenerationResultsPage } from './GenerationResultsPage';
 import { GalleryPage } from './GalleryPage';
 import { BreadcrumbBuilder } from '../routing';
 import { useSetPageConfig } from '@sudobility/building_blocks';
@@ -67,8 +65,8 @@ import {
 
 import { lookalikeAttributeEdits, lookalikeCues, lookalikePrompt } from '@sudobility/characterbuilder_lib';
 import { lookalikePickerText } from '../features/generation/lookalikePickerText';
-import { ApprovedHead, HeadBuilder, HairstylePicker } from '@sudobility/characterbuilder_ui';
-import { useHeadDraft } from '@sudobility/characterbuilder_lib';
+import { ApprovedHead, HeadBuilder, HairstylePicker, WizardLayout, type WizardAction } from '@sudobility/characterbuilder_ui';
+import { useHeadDraft, usePhotoHairstyle } from '@sudobility/characterbuilder_lib';
 
 const COUNTS = Array.from({ length: 10 }, (_, i) => String(i + 1));
 // "Look" 1..10 → conformity 0.1..1.0: the fraction of unset traits cast to the
@@ -131,7 +129,6 @@ interface GuidedSetup {
 
 export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
   const { id } = useParams();
-  const { navigate } = useLocalizedNavigate();
   const store = useDraftStore();
   const { data: character } = useCharacter(id);
 
@@ -144,17 +141,22 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
   const isOther = isOtherAnimalKind(kind);
 
   const fromStyle = guidedSetup !== undefined;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const resultsId = searchParams.get('generation');
+  const showHeadStep = !animal && (fromStyle || searchParams.get('allow_advanced') === 'true');
   const groups = useMemo(() => featureGroupsFor(kind), [kind]);
   const WIZARD_STEPS = useMemo(() => {
-    const attributes = groups.map((g) => ({ id: g.id, title: g.title }));
+    const attributes = groups.flatMap(({ id, title }) => [
+      ...(showHeadStep && id === 'hair' ? [{ id: 'head-3d', title: '3D Face Model' }] : []),
+      { id, title },
+    ]);
     const artStyleStep = { id: 'art-style', title: 'Art Style' };
     return [
       { id: 'describe', title: 'Describe the character' },
       ...(fromStyle ? [artStyleStep, ...attributes] : [...attributes, artStyleStep]),
-      ...(animal ? [] : [{ id: 'head-3d', title: 'Build 3D Head' }]),
       { id: 'generate', title: 'Generate' },
     ];
-  }, [animal, fromStyle, groups]);
+  }, [showHeadStep, fromStyle, groups]);
   const LAST_STEP = WIZARD_STEPS.length - 1;
   // The feature group whose `extra` slot hosts the demographic/breed picker.
   const demoGroupId = animal ? 'animal-basics' : 'demographics';
@@ -183,6 +185,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
   // The standalone creation flow unlocks each tab as the user advances.
   // Existing characters and the guided handoff can review every group directly.
   const firstStep = fromStyle ? 2 : 0;
+  const [headAction, setHeadAction] = useState<WizardAction>();
   const [step, setStep] = useState(firstStep);
   const [maxStep, setMaxStep] = useState(id || fromStyle ? LAST_STEP : firstStep);
   useEffect(() => {
@@ -196,7 +199,6 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
     });
   const goBack = () => setStep((s) => Math.max(0, s - 1));
 
-  const [jobId, setJobId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const openPaywall = usePaywall();
   const [health, setHealth] = useState<string>('auto');
@@ -214,6 +216,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
   const [photoError, setPhotoError] = useState<string | null>(null);
   // The uploaded headshot guides resemblance when lookalike is on.
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(guidedSetup?.photoDataUrl ?? null);
+  const photoHairstyle = usePhotoHairstyle(photoDataUrl, !animal);
   const [photoTraits, setPhotoTraits] = useState(guidedSetup?.photoTraits ?? {});
   const [lookalikeLevel, setLookalikeLevel] = useState<LookalikeLevel | null>(guidedSetup?.lookalikeLevel ?? null);
   const [styleGroupId, setStyleGroupId] = useState(() =>
@@ -225,11 +228,6 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
   const describe = useDescribe();
   const analyze = useAnalyze();
   const update = useUpdateCharacter();
-
-  // Generation is an async job: poll the returned id until it finishes.
-  const { data: job } = useGeneration(jobId ?? undefined);
-  const jobActive =
-    !!jobId && job?.status !== 'succeeded' && job?.status !== 'failed';
 
   // Sync the draft to the route: load a saved character, or reset for /new.
   useEffect(() => {
@@ -354,6 +352,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
     try {
       const image = await fileToDownscaledDataUrl(file);
       // Keep the upload visible while its attributes are analyzed.
+      photoHairstyle.reset();
       setPhotoDataUrl(image);
       setPhotoTraits({});
       const demo = demographicsForKind();
@@ -379,6 +378,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
   };
 
   const clearPhoto = () => {
+    photoHairstyle.reset();
     setPhotoDataUrl(null);
     setPhotoTraits({});
     setLookalikeLevel(null);
@@ -386,7 +386,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
   };
 
   // Use the same resolved traits for the mesh and every portrait in this batch.
-  const humanDemo = animal ? undefined : buildDemographics();
+  const humanDemo = showHeadStep ? buildDemographics() : undefined;
   const head = useHeadDraft(humanDemo ? {
     spec: spec as FaceSpec, demographics: humanDemo, conformity: params.conformity,
   } : undefined);
@@ -394,14 +394,10 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
 
   const onGenerate = async () => {
     setError(null);
-    setJobId(null);
-    if (!animal && !approvedReference) {
-      setStep(WIZARD_STEPS.findIndex((item) => item.id === 'head-3d'));
-      return;
-    }
     const demographics = demographicsForKind();
+    const requestedHairstyle = photoHairstyle.usesCatalog ? (spec as FaceSpec).hairStyle : undefined;
     const level = photoDataUrl ? lookalikeLevel : null;
-    const cues = level ? lookalikeCues(animal, photoTraits) : [];
+    const cues = level ? lookalikeCues(animal, photoTraits, !requestedHairstyle) : [];
 
     // No up-front naming: a fresh /advanced run generates from the spec alone and
     // the images are named afterward (on the portrait screen). When editing a
@@ -409,7 +405,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
     const cid = characterId ?? id;
     if (cid) {
       try {
-        await update.mutateAsync({ id: cid, req: { spec: head.persistedSpec ?? spec } });
+        await update.mutateAsync({ id: cid, req: { spec: approvedReference ? head.persistedSpec ?? spec : spec } });
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Could not save the character');
         return;
@@ -418,6 +414,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
 
     const originalPrompt = fromStyle || level ? description.trim() : '';
     const selectedAttributes = new Set([...(specifiedBySpec.get(spec) ?? []), ...specifiedOptions]);
+    if (requestedHairstyle) selectedAttributes.add('hairStyle');
     const imageDescription = level && !approvedReference
       ? lookalikePrompt(
           level,
@@ -436,16 +433,23 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
     generate.mutate(
       {
         kind,
-        spec: resolvedHeadSpec ?? spec,
-        params: { ...params, ...(level ? { lookalikeLevel: level } : {}) },
+        spec: head.generationSpec ?? spec,
+        params: { ...params, ...(level ? { lookalikeLevel: level } : {}),
+          ...(photoHairstyle.selected ? { preservePhotoHairstyle: true as const } : {}),
+          ...(requestedHairstyle ? { requestedHairstyle } : {}),
+        },
         approvedHead: approvedReference,
-        ...(level && photoDataUrl ? { referenceImage: photoDataUrl } : {}),
+        ...((level || photoHairstyle.selected) && photoDataUrl ? { referenceImage: photoDataUrl } : {}),
         ...(cid ? { characterId: cid } : {}),
         ...(Object.keys(demographics).length > 0 ? { demographics } : {}),
         ...(imageDescription ? { description: imageDescription } : {}),
       },
       {
-        onSuccess: (g) => setJobId(g.id),
+        onSuccess: ({ id }) => setSearchParams((current) => {
+          const next = new URLSearchParams(current);
+          next.set('generation', id);
+          return next;
+        }),
         onError: (e) => {
           if (isInsufficientCredits(e)) {
             setError(null);
@@ -458,26 +462,12 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
     );
   };
 
-  // Surface a failed job's error.
-  useEffect(() => {
-    if (job?.status === 'failed') setError(job.error ?? 'Generation failed');
-  }, [job?.status, job?.error]);
-
   const stepId = WIZARD_STEPS[Math.min(step, LAST_STEP)]!.id;
   const group = groups.find((g) => g.id === stepId);
   const hairStep = !animal && group?.id === 'hair';
   const generating =
-    generate.isPending || jobActive || update.isPending;
-  const genLabel =
-    update.isPending
-      ? 'Saving…'
-      : generate.isPending
-        ? 'Enqueuing…'
-        : jobActive
-          ? job?.status === 'running'
-            ? 'Rendering…'
-            : 'Queued…'
-          : `Generate (${count} credit${count > 1 ? 's' : ''})`;
+    generate.isPending || update.isPending;
+  const genLabel = update.isPending ? 'Saving…' : generate.isPending ? 'Enqueuing…' : `Generate (${count} credit${count > 1 ? 's' : ''})`;
 
   // App-owned control injected under the "Who they are" group: the hierarchical
   // demographic picker (+ optional second heritage for a mixed person).
@@ -532,12 +522,17 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
 
   const demoExtra = animal ? animalDemoExtra : ancestryExtra;
 
+  if (resultsId) {
+    return <GenerationResultsPage id={resultsId} onBack={() => setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete('generation');
+      return next;
+    }, { replace: true })} />;
+  }
+
   return (
-    <div className="flex h-full min-h-0 w-full flex-1 flex-col">
-      {/* The trait options and controls scroll in their own pane; the Back/Next
-          bar below stays pinned to the bottom of the content area. */}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6">
+    <WizardLayout wide step={stepId}
+      header={<div className="flex flex-col gap-3">
       {/* Persistent header: global draft actions, on every step. No name is asked
           here — images are named afterward on their portrait screen. */}
       <div className="flex flex-wrap items-end gap-3">
@@ -572,7 +567,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
         </Text>
       )}
       {/* Step tabs */}
-      <div className="flex flex-wrap gap-1 border-b border-theme-border pb-2">
+      <div className="flex gap-1 overflow-x-auto border-b border-theme-border pb-2">
         {WIZARD_STEPS.map((s, i) => (
           <Button
             key={s.id}
@@ -587,6 +582,35 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
       </div>
 
       {/* Step body */}
+      </div>}
+      actions={<>
+          <Button variant="ghost" disabled={step === 0} onClick={goBack}>
+            Back
+          </Button>
+          {step === LAST_STEP ? (
+            <Button variant="primary" disabled={generating} onClick={onGenerate}>
+              {genLabel}
+            </Button>
+          ) : stepId === 'head-3d' ? <>
+            <Button variant="secondary" onClick={() => { head.skip(); goNext(); }}>Skip 3D model</Button>
+            {headAction && (
+            <Button variant="primary" onClick={headAction.onPress} disabled={headAction.disabled}>{headAction.label}</Button>
+            )}
+          </> : stepId === 'describe' ? (
+            // Leaving the describe step runs the AI trait-suggestion first.
+            <Button
+              variant="primary"
+              disabled={describe.isPending || analyze.isPending}
+              onClick={onNextFromDescribe}
+            >
+              {describe.isPending ? 'Reading…' : 'Next'}
+            </Button>
+          ) : (
+            <Button variant="primary" onClick={goNext}>
+              {stepId === 'art-style' && step + 1 === LAST_STEP ? 'Continue to Generate' : 'Next'}
+            </Button>
+          )}
+      </>}>
       {stepId === 'describe' && (
         <Card>
           <CardHeader>
@@ -693,8 +717,12 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
       )}
 
       {hairStep && <HairstylePicker assetBase={import.meta.env.BASE_URL}
-        sex={(spec as FaceSpec).sex} value={(spec as FaceSpec).hairStyle} onChange={(style) => set('hairStyle', style)}
-        details={(spec as FaceSpec).hairStyleDetails} onDetailsChange={(details) => set('hairStyleDetails', details)} />}
+        sex={(spec as FaceSpec).sex} value={(spec as FaceSpec).hairStyle} photo={photoHairstyle.choice}
+        onChange={(style) => {
+          photoHairstyle.selectCatalog();
+          set('hairStyle', style);
+        }}
+        details={(spec as FaceSpec).hairStyleDetails} onDetailsChange={photoHairstyle.selected ? undefined : (details) => set('hairStyleDetails', details)} />}
       {group && (
         <FaceSpecGroupCard
           group={hairStep ? { ...group, features: group.features.filter((feature) => feature.key !== 'hairStyle') } : group}
@@ -706,7 +734,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
 
       {stepId === 'head-3d' && resolvedHeadSpec && (
         <HeadBuilder assetBase={import.meta.env.BASE_URL} spec={resolvedHeadSpec}
-          onChange={(settings) => set('head3d', settings)}
+          onChange={(settings) => set('head3d', settings)} onActionChange={setHeadAction}
           onApprove={(render) => {
             head.approve(render);
             goNext();
@@ -715,7 +743,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
       )}
 
       {stepId === 'art-style' && (
-        <section className="flex h-[min(65dvh,44rem)] min-h-[20rem] flex-col overflow-hidden rounded-lg border border-theme-border bg-theme-bg-primary">
+        <section className="flex flex-col rounded-lg border border-theme-border bg-theme-bg-primary">
           <div className="shrink-0 border-b border-theme-border p-4 sm:p-5">
             <Heading level={3} size="lg">Art Style</Heading>
             <Text as="p" size="sm" className="mt-1 text-theme-text-secondary">
@@ -731,7 +759,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
               ))}
             </div>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5" aria-label="Art style choices">
+          <div className="p-4 sm:p-5" aria-label="Art style choices">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {visualStyleGroups.find((styleGroup) => styleGroup.id === styleGroupId)?.styles.map((style) => (
                 <button key={style.id} type="button" aria-pressed={(params.artStyle ?? 'naturalistic') === style.id}
@@ -837,85 +865,11 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
             </CardContent>
           </Card>
 
-          {jobId && (
-            <Card>
-              <CardHeader>
-                <Heading level={3} size="lg">
-                  Results
-                </Heading>
-              </CardHeader>
-              <CardContent>
-                {jobActive && (
-                  <Text as="p" size="sm" className="text-theme-text-secondary">
-                    {job?.status === 'running'
-                      ? `Rendering ${count} image${count > 1 ? 's' : ''}…`
-                      : 'Queued…'}{' '}
-                    This can take a while.
-                  </Text>
-                )}
-                {job && job.images.length > 0 && (
-                  <>
-                    <Text as="p" size="sm" className="mb-2 text-theme-text-secondary">
-                      Tap an image to view it and keep it as a named character.
-                    </Text>
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                      {job.images.map((img) => (
-                        <ImageTile
-                          key={img.id}
-                          imageId={img.id}
-                          alt="generated portrait"
-                          onClick={() =>
-                            navigate(`/portrait/${img.id}`, { state: { spec: img.spec ?? spec } })
-                          }
-                        />
-                      ))}
-                    </div>
-                  </>
-                )}
-                {job?.status === 'failed' && (
-                  <Text as="p" size="sm" className="text-red-500">
-                    {job.error ?? 'Generation failed'}
-                  </Text>
-                )}
-              </CardContent>
-            </Card>
-          )}
-
           {/* This character's previously generated images. */}
           {id && <GalleryPage characterId={id} title="This character's images" />}
         </div>
       )}
 
-        </div>
-      </div>
-
-      {/* Pinned action bar: always at the bottom of the content area, above the
-          footer (never overlapping it). The step content scrolls in the pane above. */}
-      <div className="flex-none border-t border-theme-border bg-theme-bg-primary shadow-lg">
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <Button variant="ghost" disabled={step === 0} onClick={goBack}>
-            Back
-          </Button>
-          {step === LAST_STEP ? (
-            <Button variant="primary" disabled={generating} onClick={onGenerate}>
-              {!animal && !approvedReference ? 'Build 3D head first' : genLabel}
-            </Button>
-          ) : stepId === 'head-3d' ? null : stepId === 'describe' ? (
-            // Leaving the describe step runs the AI trait-suggestion first.
-            <Button
-              variant="primary"
-              disabled={describe.isPending || analyze.isPending}
-              onClick={onNextFromDescribe}
-            >
-              {describe.isPending ? 'Reading…' : 'Next'}
-            </Button>
-          ) : (
-            <Button variant="primary" onClick={goNext}>
-              {stepId === 'art-style' && step + 1 === LAST_STEP ? 'Continue to Generate' : 'Next'}
-            </Button>
-          )}
-        </div>
-      </div>
-    </div>
+    </WizardLayout>
   );
 }
