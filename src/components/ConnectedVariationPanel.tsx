@@ -16,7 +16,10 @@ export function ConnectedVariationPanel(props: {
 }) {
   const { t } = useTranslation();
   const nav = useNavigator();
-  const variation = useVariation(props);
+  const variation = useVariation({
+    ...props,
+    hairstyleAssetBase: new URL(import.meta.env.BASE_URL, window.location.origin).href,
+  });
   return (
     <VariationPanel
       variation={variation}

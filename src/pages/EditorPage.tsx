@@ -12,6 +12,7 @@ import {
   composeAnimalPrompt,
   composePrompt,
   featureGroupsFor,
+  hairstylePreviewFile,
   IMPLEMENTED_ANIMAL_SPECIES,
   useDraft,
   useDraftStore,
@@ -396,6 +397,12 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
     setError(null);
     const demographics = demographicsForKind();
     const requestedHairstyle = photoHairstyle.usesCatalog ? (spec as FaceSpec).hairStyle : undefined;
+    const hairstylePreviewUrl = requestedHairstyle
+      ? new URL(
+          `${import.meta.env.BASE_URL}hairstyles/${hairstylePreviewFile(requestedHairstyle, (spec as FaceSpec).sex)}`,
+          window.location.origin
+        ).href
+      : undefined;
     const level = photoDataUrl ? lookalikeLevel : null;
     const cues = level ? lookalikeCues(animal, photoTraits, !requestedHairstyle) : [];
 
@@ -439,6 +446,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
           ...(requestedHairstyle ? { requestedHairstyle } : {}),
         },
         approvedHead: approvedReference,
+        hairstylePreviewUrl,
         ...((level || photoHairstyle.selected) && photoDataUrl ? { referenceImage: photoDataUrl } : {}),
         ...(cid ? { characterId: cid } : {}),
         ...(Object.keys(demographics).length > 0 ? { demographics } : {}),

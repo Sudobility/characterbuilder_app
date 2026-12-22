@@ -28,6 +28,7 @@ import {
   createDraftStore,
   DraftStoreProvider,
   featureGroupsFor,
+  hairstylePreviewFile,
   IMPLEMENTED_ANIMAL_SPECIES,
   type DraftStore,
 } from '@sudobility/characterbuilder_lib';
@@ -300,6 +301,12 @@ export function SimpleGeneratePage() {
     const demographics = demographicsFrom();
     const draft = generationDraft();
     const requestedHairstyle = photoHairstyle.usesCatalog ? (draft.spec as FaceSpec).hairStyle : undefined;
+    const hairstylePreviewUrl = requestedHairstyle
+      ? new URL(
+          `${import.meta.env.BASE_URL}hairstyles/${hairstylePreviewFile(requestedHairstyle, (draft.spec as FaceSpec).sex)}`,
+          window.location.origin
+        ).href
+      : undefined;
     const text = prompt.trim();
     const level = photoDataUrl ? lookalikeLevel : null;
     const cues = level ? lookalikeCues(animal, photoSpec, !requestedHairstyle) : [];
@@ -316,6 +323,7 @@ export function SimpleGeneratePage() {
           ...(photoHairstyle.selected ? { preservePhotoHairstyle: true as const } : {}),
           ...(requestedHairstyle ? { requestedHairstyle } : {}),
         },
+        hairstylePreviewUrl,
         ...((level || photoHairstyle.selected) && photoDataUrl ? { referenceImage: photoDataUrl } : {}),
         description,
         ...(Object.keys(demographics).length > 0 ? { demographics } : {}),
