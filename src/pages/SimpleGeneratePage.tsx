@@ -54,7 +54,7 @@ import {
   Text,
   TextArea,
 } from '../ui';
-import { lookalikeAttributeEdits, lookalikeCues, lookalikePrompt } from '@sudobility/characterbuilder_lib';
+import { portraitPhotoInput } from '@sudobility/characterbuilder_lib';
 import { lookalikePickerText } from '../features/generation/lookalikePickerText';
 import { HairstylePicker, WizardLayout } from '@sudobility/characterbuilder_ui';
 import { useHeadEdits, usePhotoHairstyle } from '@sudobility/characterbuilder_lib';
@@ -307,25 +307,18 @@ export function SimpleGeneratePage() {
           window.location.origin
         ).href
       : undefined;
-    const text = prompt.trim();
-    const level = photoDataUrl ? lookalikeLevel : null;
-    const cues = level ? lookalikeCues(animal, photoSpec, !requestedHairstyle) : [];
-    const description = level
-      ? lookalikePrompt(level, animal, text, lookalikeAttributeEdits(
-          featureGroupsFor(kind), { ...draft.spec, ...demographics },
-          new Set([...specifiedAttributes, ...(requestedHairstyle ? ['hairStyle'] : [])])
-        ), cues, photoSpec.sex)
-      : text;
+    const reference = portraitPhotoInput({
+      photo: photoDataUrl, photoTraits: photoSpec, lookalikeLevel, animal,
+      description: prompt.trim(), groups: featureGroupsFor(kind),
+      traits: { ...draft.spec, ...demographics }, specifiedAttributes,
+      preservePhotoHairstyle: photoHairstyle.selected, requestedHairstyle,
+    });
     generate.mutate(
       {
         ...draft,
-        params: { ...draft.params, ...(level ? { lookalikeLevel: level } : {}),
-          ...(photoHairstyle.selected ? { preservePhotoHairstyle: true as const } : {}),
-          ...(requestedHairstyle ? { requestedHairstyle } : {}),
-        },
+        ...reference,
+        params: { ...draft.params, ...reference.params },
         hairstylePreviewUrl,
-        ...((level || photoHairstyle.selected) && photoDataUrl ? { referenceImage: photoDataUrl } : {}),
-        description,
         ...(Object.keys(demographics).length > 0 ? { demographics } : {}),
       },
       {

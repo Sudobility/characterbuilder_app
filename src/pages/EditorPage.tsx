@@ -64,7 +64,7 @@ import {
   TextArea,
 } from '../ui';
 
-import { lookalikeAttributeEdits, lookalikeCues, lookalikePrompt } from '@sudobility/characterbuilder_lib';
+import { portraitPhotoInput } from '@sudobility/characterbuilder_lib';
 import { lookalikePickerText } from '../features/generation/lookalikePickerText';
 import { ApprovedHead, HeadBuilder, HairstylePicker, WizardLayout, type WizardAction } from '@sudobility/characterbuilder_ui';
 import { useHeadDraft, usePhotoHairstyle } from '@sudobility/characterbuilder_lib';
@@ -403,8 +403,6 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
           window.location.origin
         ).href
       : undefined;
-    const level = photoDataUrl ? lookalikeLevel : null;
-    const cues = level ? lookalikeCues(animal, photoTraits, !requestedHairstyle) : [];
 
     // No up-front naming: a fresh /advanced run generates from the spec alone and
     // the images are named afterward (on the portrait screen). When editing a
@@ -419,38 +417,23 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
       }
     }
 
-    const originalPrompt = fromStyle || level ? description.trim() : '';
-    const selectedAttributes = new Set([...(specifiedBySpec.get(spec) ?? []), ...specifiedOptions]);
-    if (requestedHairstyle) selectedAttributes.add('hairStyle');
-    const imageDescription = level && !approvedReference
-      ? lookalikePrompt(
-          level,
-          animal,
-          originalPrompt,
-          lookalikeAttributeEdits(
-            groups,
-            { ...spec, ...demographics, expression: params.expression },
-            selectedAttributes
-          ),
-          cues,
-          photoTraits.sex
-        )
-      : originalPrompt;
+    const reference = portraitPhotoInput({
+      photo: photoDataUrl, photoTraits, lookalikeLevel, animal,
+      description: fromStyle || (photoDataUrl && lookalikeLevel) ? description.trim() : '',
+      groups, traits: { ...spec, ...demographics, expression: params.expression },
+      specifiedAttributes: new Set([...(specifiedBySpec.get(spec) ?? []), ...specifiedOptions]),
+      preservePhotoHairstyle: photoHairstyle.selected, requestedHairstyle, approvedHead: approvedReference,
+    });
 
     generate.mutate(
       {
         kind,
         spec: head.generationSpec ?? spec,
-        params: { ...params, ...(level ? { lookalikeLevel: level } : {}),
-          ...(photoHairstyle.selected ? { preservePhotoHairstyle: true as const } : {}),
-          ...(requestedHairstyle ? { requestedHairstyle } : {}),
-        },
-        approvedHead: approvedReference,
+        ...reference,
+        params: { ...params, ...reference.params },
         hairstylePreviewUrl,
-        ...((level || photoHairstyle.selected) && photoDataUrl ? { referenceImage: photoDataUrl } : {}),
         ...(cid ? { characterId: cid } : {}),
         ...(Object.keys(demographics).length > 0 ? { demographics } : {}),
-        ...(imageDescription ? { description: imageDescription } : {}),
       },
       {
         onSuccess: ({ id }) => setSearchParams((current) => {
