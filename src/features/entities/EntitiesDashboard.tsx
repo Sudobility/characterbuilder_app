@@ -3,7 +3,8 @@
  * driven by the current-entity context. `WorkspacesSection` (gated by
  * SHOW_ENTITIES) lets a user list/create/switch organizations and manage
  * members + invitations; `ApiKeysSection` manages the active entity's API keys
- * (shown regardless — defaults to the personal entity). Mirrors music_app.
+ * (shown regardless — defaults to the personal entity) and, below them, offers
+ * the Claude plugin / MCP connection. Mirrors music_app.
  */
 import {
   ApiKeysPage,
@@ -12,8 +13,10 @@ import {
   MembersManagementPage,
 } from '@sudobility/entity_pages';
 import { useCurrentEntity } from '@sudobility/entity_client';
+import { McpConnectPage } from '@sudobility/mcp_pages';
 import { Heading, Text } from '../../ui';
 import { useAuth } from '../../auth/AuthContext';
+import { API_URL, APP_NAME } from '../../config';
 import { getEntityClient } from '../credits/consumables';
 
 export function WorkspacesSection() {
@@ -69,6 +72,13 @@ export function ApiKeysSection() {
           Loading workspace…
         </Text>
       )}
+      {/* The Claude plugin download: the skills plus a connection to this
+          API's own MCP server (@sudobility/mcp_pages). */}
+      <McpConnectPage
+        apiUrl={API_URL}
+        productName={APP_NAME}
+        className="mt-6 border-t border-gray-200 pt-6 dark:border-gray-700"
+      />
     </div>
   );
 }

@@ -26,6 +26,7 @@ const EditorPage = lazy(() => import('./pages/EditorPage').then((m) => ({ defaul
 const SimpleGeneratePage = lazy(() => import('./pages/SimpleGeneratePage').then((m) => ({ default: m.SimpleGeneratePage })));
 const PortraitPage = lazy(() => import('./pages/PortraitPage').then((m) => ({ default: m.PortraitPage })));
 const CharacterDetailPage = lazy(() => import('./pages/CharacterDetailPage').then((m) => ({ default: m.CharacterDetailPage })));
+const OAuthAuthorizePage = lazy(() => import('./pages/OAuthAuthorizePage').then((m) => ({ default: m.OAuthAuthorizePage })));
 const SheetStudioPage = lazy(() => import('./pages/SheetStudioPage').then((m) => ({ default: m.SheetStudioPage })));
 
 /** Fallback while a route chunk loads. */
@@ -69,6 +70,17 @@ const langGuard = {
 export function App() {
   return (
     <Routes>
+      {/* MCP sign-in approval. The API redirects to this one fixed URL, so it is
+          not language-prefixed and has no app chrome; it renders signed out and
+          signs in through the modal, in place (see OAuthAuthorizePage). */}
+      <Route
+        path="/oauth/authorize"
+        element={
+          <Suspense fallback={<PageFallback />}>
+            <OAuthAuthorizePage />
+          </Suspense>
+        }
+      />
       {/* Every page lives under a `/:lang` prefix. `LanguageValidator` checks the
           code, syncs i18next, and redirects an unknown/absent locale to the
           user's detected language (preserving the deep path). */}

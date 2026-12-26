@@ -56,6 +56,12 @@ chrome — **there is no `Shell.tsx`**). Index route: signed-in users redirect t
 - `/sheets`, `/sheets/:characterId` → `SheetStudioPage`.
 - Legacy `/characters`, `/gallery`, `/credits` redirect into `/dashboard/*`;
   `*` → `/`.
+- `/oauth/authorize` → `OAuthAuthorizePage`: the MCP sign-in approval page
+  (`McpAuthorizePage` from `@sudobility/mcp_pages`). The API redirects MCP
+  clients to this exact URL, so it is the one route **outside** `/:lang` and the
+  app chrome; it renders signed out and signs in through the `SignInProvider`
+  modal in place. `McpConnectPage` (the Claude plugin download) sits at the
+  bottom of the dashboard's API-keys section (`features/entities/EntitiesDashboard.tsx`).
 - `RequireSignIn` gates in place and opens the `SignInProvider` modal when signed
   out (it does not redirect to `/login`).
 

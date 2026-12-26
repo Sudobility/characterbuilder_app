@@ -18,6 +18,7 @@ export default {
     './node_modules/@sudobility/characterbuilder_ui/dist/**/*.{js,jsx}',
     './node_modules/@sudobility/design/dist/**/*.{js,jsx}',
     './node_modules/@sudobility/resources_pages/dist/**/*.js',
+    './node_modules/@sudobility/mcp_pages/dist/**/*.js',
   ],
   darkMode: 'class',
   theme: { extend: {} },
