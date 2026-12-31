@@ -65,8 +65,9 @@ import {
 } from '../ui';
 
 import { portraitPhotoInput } from '@sudobility/characterbuilder_lib';
-import { lookalikePickerText } from '../features/generation/lookalikePickerText';
-import { ApprovedHead, HeadBuilder, HairstylePicker, WizardLayout, type WizardAction } from '@sudobility/characterbuilder_ui';
+import { ApprovedHead, HairstylePicker, WizardLayout, type WizardAction } from '@sudobility/characterbuilder_ui';
+import { HeadBuilder } from '../components/head/HeadBuilder';
+import { TraitOption } from '../components/trait-icons';
 import { useHeadDraft, usePhotoHairstyle } from '@sudobility/characterbuilder_lib';
 
 const COUNTS = Array.from({ length: 10 }, (_, i) => String(i + 1));
@@ -467,7 +468,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
       <AncestryPicker label="Demographic" path={ancestryPath} onChange={(path) => {
         setAncestryPath(path);
         markOption('subPopulation');
-      }} anyLabel="Any demographic" searchPlaceholder="Search country or region…" emptyMessage="No match" />
+      }} />
       <label className="flex items-center gap-2">
         <Checkbox checked={mixEnabled} onChange={setMixEnabled} />
         <Text as="span" size="sm">
@@ -475,7 +476,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
         </Text>
       </label>
       {mixEnabled && (
-        <AncestryPicker label="Mixed with" path={ancestryPath2} onChange={setAncestryPath2} anyLabel="Any demographic" searchPlaceholder="Search country or region…" emptyMessage="No match" />
+        <AncestryPicker label="Mixed with" path={ancestryPath2} onChange={setAncestryPath2} />
       )}
       <Text as="p" size="xs" className="text-theme-text-secondary">
         Type to search, or pick a broad region — a region draws a random
@@ -682,7 +683,6 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
                       </label>
                       {lookalikeLevel ? (
                         <LookalikeLevelPicker
-                          {...lookalikePickerText}
                           value={lookalikeLevel}
                           onChange={setLookalikeLevel}
                         />
@@ -720,6 +720,7 @@ export function EditorPage({ guidedSetup }: { guidedSetup?: GuidedSetup }) {
           spec={spec}
           set={set}
           extra={group.id === demoGroupId ? demoExtra : undefined}
+          renderTraitOption={(trait, value, label) => <TraitOption trait={trait} value={value} label={label} />}
         />
       )}
 

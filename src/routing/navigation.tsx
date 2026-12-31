@@ -1,8 +1,8 @@
 /**
  * The concrete `Navigator` for the web app: implements
  * `@sudobility/characterbuilder_lib`'s shared routing contract over react-router
- * and the current `/:lang` prefix, and mounts `characterbuilder_ui`'s
- * `NavigatorProvider` so shared components can `useNavigator().go('portrait', {
+ * and the current `/:lang` prefix, and mounts the app's `NavigatorProvider`
+ * (`./navigator`) so components can `useNavigator().go('portrait', {
  * imageId })` without importing react-router. (Mirrors
  * `sudojo_app/src/app/navigation.tsx`.)
  *
@@ -11,7 +11,7 @@
  */
 import { type ReactNode, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { NavigatorProvider } from '@sudobility/characterbuilder_ui';
+import { NavigatorProvider } from './navigator';
 import {
   characterBuilderRoutes,
   type CharacterBuilderNavigator,

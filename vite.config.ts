@@ -24,16 +24,16 @@ export default defineConfig({
       ...siblingAlias('characterbuilder_lib', '../characterbuilder_lib/src/index.ts'),
       ...siblingAlias('characterbuilder_client', '../characterbuilder_client/src/index.ts'),
       ...siblingAlias('characterbuilder_types', '../characterbuilder_types/src/index.ts'),
-      ...siblingAlias('characterbuilder_ui', '../characterbuilder_ui/src/index.ts'),
       { find: /^@sudobility\/devops-components$/, replacement: stub('devops-components') },
       { find: /^@sudobility\/subscription-components$/, replacement: stub('subscription-components') },
       { find: /^@sudobility\/subscription_lib$/, replacement: stub('subscription_lib') },
     ],
-    // Dedupe the shared design-system stack to one copy. `characterbuilder_ui`
-    // carries its own node_modules copy of `building_blocks`/`components`;
-    // without this, Vite resolves the sibling's copy (which lacks this app's
-    // optional `di_web` peer) and the bundle breaks. Route every import to the
-    // app's copy (the bun-linked sibling, alongside this app's full deps).
+    // Dedupe the shared design-system stack to one copy. A sibling aliased to
+    // its source carries its own node_modules copy of `components`; without
+    // this, Vite resolves the sibling's copy (which lacks this app's optional
+    // `di_web` peer) and the bundle breaks. Route every import to the app's
+    // copy. (`characterbuilder_ui` is not aliased: it is read from
+    // node_modules like any package, see its README for dev-sync.)
     dedupe: [
       'react',
       'react-dom',

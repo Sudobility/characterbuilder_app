@@ -11,3 +11,4 @@ export { LocalizedNavigate } from './LocalizedNavigate';
 export { useBreadcrumbs } from './useBreadcrumbs';
 export { BreadcrumbBuilder } from './BreadcrumbBuilder';
 export { WebNavigatorProvider } from './navigation';
+export { useNavigator } from './navigator';

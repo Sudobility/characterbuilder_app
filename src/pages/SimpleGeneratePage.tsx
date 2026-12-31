@@ -55,7 +55,6 @@ import {
   TextArea,
 } from '../ui';
 import { portraitPhotoInput } from '@sudobility/characterbuilder_lib';
-import { lookalikePickerText } from '../features/generation/lookalikePickerText';
 import { HairstylePicker, WizardLayout } from '@sudobility/characterbuilder_ui';
 import { useHeadEdits, usePhotoHairstyle } from '@sudobility/characterbuilder_lib';
 
@@ -483,7 +482,6 @@ export function SimpleGeneratePage() {
                     </label>
                     {lookalikeLevel ? (
                       <LookalikeLevelPicker
-                        {...lookalikePickerText}
                         value={lookalikeLevel}
                         onChange={setLookalikeLevel}
                       />
@@ -590,7 +588,7 @@ export function SimpleGeneratePage() {
                     <AncestryPicker label="Ethnicity" path={ancestryPath} onChange={(path) => {
                       setAncestryPath(path);
                       markEssential('subPopulation');
-                    }} anyLabel="Any demographic" searchPlaceholder="Search country or region…" emptyMessage="No match" />
+                    }} />
                     <Text as="p" size="xs" className="mt-1 text-theme-text-secondary">
                       Optional. Pick a broad region and we'll draw a sub-population, or
                       leave it to match your description.

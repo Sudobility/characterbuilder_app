@@ -11,7 +11,7 @@ import { ClientBridge } from './ClientBridge';
 import { ConsumablesBridge } from './features/credits/ConsumablesBridge';
 import { EntityBridge } from './features/entities/EntityBridge';
 import { PaywallDialog } from './features/credits/PaywallDialog';
-import { ErrorBoundary } from '@sudobility/characterbuilder_ui';
+import { ErrorBoundary } from './components/shell/ErrorBoundary';
 import { seoHeadConfig } from './seoHead';
 import { installTheme } from './theme';
 import './i18n';

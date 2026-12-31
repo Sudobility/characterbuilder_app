@@ -5,6 +5,7 @@ import { useAuth } from './auth/AuthContext';
 import { ScreenContainer } from './components/layout/ScreenContainer';
 import { RequireSignIn } from './components/shell/RequireSignIn';
 import { LocalizedNavigate, WebNavigatorProvider } from './routing';
+import { CharacterbuilderUiHost } from './config/characterbuilderUi';
 import { DEFAULT_LANGUAGE, LANGUAGE_STORAGE_KEY, isLanguageSupported } from './config/languages';
 import { Spinner } from './ui';
 
@@ -43,11 +44,13 @@ function ScreenContainerLayout() {
   const { lang } = useParams();
   return (
     <WebNavigatorProvider lang={lang ?? DEFAULT_LANGUAGE}>
-      <ScreenContainer>
-        <Suspense fallback={<PageFallback />}>
-          <Outlet />
-        </Suspense>
-      </ScreenContainer>
+      <CharacterbuilderUiHost>
+        <ScreenContainer>
+          <Suspense fallback={<PageFallback />}>
+            <Outlet />
+          </Suspense>
+        </ScreenContainer>
+      </CharacterbuilderUiHost>
     </WebNavigatorProvider>
   );
 }

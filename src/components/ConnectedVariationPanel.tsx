@@ -1,12 +1,17 @@
 import { useTranslation } from 'react-i18next';
-import type { FaceSpec, GenerationParams } from '@sudobility/characterbuilder_types';
+import type {
+  FaceSpec,
+  GenerationParams,
+} from '@sudobility/characterbuilder_types';
 import { useVariation } from '@sudobility/characterbuilder_lib';
-import { VariationPanel, useNavigator } from '@sudobility/characterbuilder_ui';
+import { VariationPanel } from '@sudobility/characterbuilder_ui';
+import { useNavigator } from '../routing';
 import { ConnectedImageTile } from './ConnectedImageTile';
 
 /**
  * Wires the presentational `VariationPanel` to its logic (`useVariation` from
- * lib), localization (`t`), and result navigation (the `Navigator` contract).
+ * lib) and result navigation (the `Navigator` contract). The panel's texts
+ * come from `CharacterbuilderUiHost`.
  */
 export function ConnectedVariationPanel(props: {
   sourceImageId: string;
@@ -18,12 +23,14 @@ export function ConnectedVariationPanel(props: {
   const nav = useNavigator();
   const variation = useVariation({
     ...props,
-    hairstyleAssetBase: new URL(import.meta.env.BASE_URL, window.location.origin).href,
+    hairstyleAssetBase: new URL(
+      import.meta.env.BASE_URL,
+      window.location.origin
+    ).href,
   });
   return (
     <VariationPanel
       variation={variation}
-      localize={(key, params) => t(key, params ?? {})}
       renderResultImage={(img) => (
         <ConnectedImageTile
           imageId={img.id}
