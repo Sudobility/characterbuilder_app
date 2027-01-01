@@ -1,6 +1,6 @@
 {
   "name": "characterbuilder_app",
-  "version": "0.1.70",
+  "version": "0.1.71",
   "private": true,
   "type": "module",
   "description": "CharacterBuilder web app (Vite + React): login, FaceSpec editor, image generation, gallery, credits",
@@ -39,7 +39,7 @@
     "@sudobility/entity_pages": "^0.1.8",
     "@sudobility/mcp_pages": "^0.4.8",
     "@sudobility/resources_client": "^0.1.5",
-    "@sudobility/resources_pages": "^0.2.8",
+    "@sudobility/resources_pages": "^0.2.9",
     "@sudobility/routing": ">=0.0.4",
     "@sudobility/seo_lib": ">=0.0.53",
     "@sudobility/types": "^1.11.3",

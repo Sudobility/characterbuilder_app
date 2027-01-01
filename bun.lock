@@ -22,7 +22,7 @@
         "@sudobility/entity_pages": "^0.1.8",
         "@sudobility/mcp_pages": "^0.4.8",
         "@sudobility/resources_client": "^0.1.5",
-        "@sudobility/resources_pages": "^0.2.8",
+        "@sudobility/resources_pages": "^0.2.9",
         "@sudobility/routing": ">=0.0.4",
         "@sudobility/seo_lib": ">=0.0.53",
         "@sudobility/types": "^1.11.3",
@@ -660,7 +660,7 @@
 
     "@sudobility/resources_client": ["@sudobility/resources_client@0.1.5", "https://npm.pkg.github.com/download/@sudobility/resources_client/0.1.5/62b325dc30e000cfe231d787430b150e3000ae81", { "peerDependencies": { "@sudobility/types": "^1.11.3", "react": "^18.0.0 || ^19.0.0" } }, "sha512-VB4p6GAijnQNojv0tS5/rA8ACsnyms0rtb1MVuwjwuta92TfUOP1+tm8wgq84519rfxQxQqiNQOSOErpwRbjQg=="],
 
-    "@sudobility/resources_pages": ["@sudobility/resources_pages@0.2.8", "https://npm.pkg.github.com/download/@sudobility/resources_pages/0.2.8/e64bcd3dc6071e7a9c37738241b77ac35b58e63e", { "peerDependencies": { "@sudobility/resources_client": "^0.1.5", "@sudobility/types": "^1.11.3", "@sudobility/ui": ">=0.0.13", "react": "^18.0.0 || ^19.0.0" } }, "sha512-xEfstt8QJq3W0bNCFaszcMUqWUfhNa8rfkgkkjSsSTkjL71k2lS5dbufU1f7Y5wiXAptKDTrF+JLXX312x7Lew=="],
+    "@sudobility/resources_pages": ["@sudobility/resources_pages@0.2.9", "https://npm.pkg.github.com/download/@sudobility/resources_pages/0.2.9/8194fd6ac3d57df40a1933b9ebf2d98d34e75cc7", { "peerDependencies": { "@sudobility/resources_client": "^0.1.5", "@sudobility/types": "^1.11.3", "@sudobility/ui": ">=0.0.13", "react": "^18.0.0 || ^19.0.0" } }, "sha512-/jBqi3unMbl5nx+/2o5SkmZXU1ulWHDJpK45ctCApRL4LIclmSOf3fXxTtOVuWqUa5PnhZtwNPd1rqaY4DWLJQ=="],
 
     "@sudobility/routing": ["@sudobility/routing@0.0.4", "https://npm.pkg.github.com/download/@sudobility/routing/0.0.4/44ce5b4f9510514855b4fe8d60192057213225b5", { "peerDependencies": { "react": ">=18" } }, "sha512-oFOYEZYZrQlVqKBVtuYbotpWbdWJtC6xeawxOMzLHh0Qq4gMu/QW8CeOQwKb1tnXW8ZH4Riy5dN9UyrnDfGL/w=="],
 
