@@ -1,3 +1,4 @@
+import { useCurrentEntityOptional } from '@sudobility/entity_client';
 import { useMemo, type ReactNode } from 'react';
 import {
   CharacterBuilderClient,
@@ -9,7 +10,8 @@ import { useAuth } from './auth/AuthContext';
 
 /** Build one client bound to the current auth token and provide it to the hooks. */
 export function ClientBridge({ children }: { children: ReactNode }) {
-  const { getToken } = useAuth();
+  const { getToken, user } = useAuth();
+  const entityId = useCurrentEntityOptional()?.currentEntityId ?? undefined;
   const client = useMemo(
     () =>
       new CharacterBuilderClient({
@@ -17,11 +19,16 @@ export function ClientBridge({ children }: { children: ReactNode }) {
         baseUrl: API_URL,
         getToken,
         clientTag: CLIENT_TAG,
+        accountId: user?.uid,
+        entityId,
       }),
-    [getToken]
+    [getToken, user?.uid, entityId]
   );
   return (
-    <CharacterBuilderClientProvider client={client}>
+    <CharacterBuilderClientProvider
+      key={client.studioScope.join('/')}
+      client={client}
+    >
       {children}
     </CharacterBuilderClientProvider>
   );

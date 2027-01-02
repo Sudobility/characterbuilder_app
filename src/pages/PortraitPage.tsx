@@ -1,3 +1,5 @@
+import { HeightField } from '../components/HeightField';
+import { heightDraft, readHeight } from '@sudobility/characterbuilder_types';
 import { useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { useLocalizedNavigate } from '../routing';
@@ -61,6 +63,9 @@ export function PortraitPage() {
   const isFullBody = image?.shot === 'full-length';
   const { data: owner } = useCharacter(ownerId ?? undefined);
 
+  const [draft, setDraft] = useState(() => heightDraft());
+  const [upright,setUpright]=useState(false);
+  const height = readHeight(draft);
   const [name, setName] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -109,11 +114,13 @@ export function PortraitPage() {
   // headshot) and go to the character.
   const onSave = async () => {
     const trimmed = name.trim();
-    if (!trimmed || create.isPending) return;
+    if (!trimmed || !height || create.isPending) return;
     setSaveError(null);
     try {
       const character = await create.mutateAsync({
         name: trimmed,
+        height,
+        upright,
         kind,
         spec,
         previewImageId: imageId,
@@ -217,7 +224,7 @@ export function PortraitPage() {
                 Save as a character
               </Heading>
               <Text as="p" size="sm" className="text-theme-text-secondary">
-                Give this face a name to keep it. You can name as many images from a
+                Enter a name and height to keep this character. You can name as many images from a
                 run as you like — each becomes its own character.
               </Text>
               <div className="flex flex-col gap-1">
@@ -233,6 +240,8 @@ export function PortraitPage() {
                   }}
                 />
               </div>
+              {kind !== 'human' && <Button variant="ghost" onClick={()=>{setUpright(!upright);setDraft(heightDraft())}}>{upright ? 'Upright · switch to sitting' : 'Sitting · switch to anthropomorphic'}</Button>}
+              <HeightField kind={upright ? 'human' : kind} draft={draft} onChange={setDraft} required />
               {saveError && (
                 <Text as="p" size="sm" className="text-red-500">
                   {saveError}
@@ -247,7 +256,7 @@ export function PortraitPage() {
               <div>
                 <Button
                   variant="primary"
-                  disabled={create.isPending || !name.trim()}
+                  disabled={create.isPending || !name.trim() || !height}
                   onClick={onSave}
                 >
                   {create.isPending ? 'Saving…' : 'Save as character'}

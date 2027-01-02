@@ -28,6 +28,7 @@ const SimpleGeneratePage = lazy(() => import('./pages/SimpleGeneratePage').then(
 const PortraitPage = lazy(() => import('./pages/PortraitPage').then((m) => ({ default: m.PortraitPage })));
 const CharacterDetailPage = lazy(() => import('./pages/CharacterDetailPage').then((m) => ({ default: m.CharacterDetailPage })));
 const OAuthAuthorizePage = lazy(() => import('./pages/OAuthAuthorizePage').then((m) => ({ default: m.OAuthAuthorizePage })));
+const CheckoutPage = lazy(() => import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })));
 const SheetStudioPage = lazy(() => import('./pages/SheetStudioPage').then((m) => ({ default: m.SheetStudioPage })));
 
 /** Fallback while a route chunk loads. */
@@ -169,6 +170,10 @@ export function App() {
             </RequireSignIn>
           }
         />
+
+          {/* Where the Windows app sends a buyer: on to the credit store, with
+              the request kept in the query (see CheckoutPage). */}
+          <Route path="checkout" element={<CheckoutPage />} />
 
           {/* Legacy/top-level entry points now redirect into the dashboard. */}
           <Route path="characters" element={<LocalizedNavigate to="/dashboard/characters" replace />} />

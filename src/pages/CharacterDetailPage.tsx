@@ -1,3 +1,5 @@
+import { HeightField } from '../components/HeightField';
+import { heightDraft, readHeight } from '@sudobility/characterbuilder_types';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useLocalizedNavigate } from '../routing';
@@ -36,6 +38,9 @@ export function CharacterDetailPage() {
     );
   };
 
+  const [draft, setDraft] = useState(() => heightDraft());
+  const [upright,setUpright]=useState(false);
+  const height = readHeight(draft);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -49,14 +54,22 @@ export function CharacterDetailPage() {
     return () => builder.clearDynamicTitle(path);
   }, [id, character?.name]);
 
-  const onRename = async () => {
+  useEffect(() => {
+    setUpright(!!character?.upright);
+    setDraft(heightDraft(character?.height));
+  }, [character?.id, character?.upright, character?.height?.unit, character?.height?.value]);
+  const postureChanged = upright !== !!character?.upright;
+  const heightChanged = postureChanged || height?.unit !== character?.height?.unit || height?.value !== character?.height?.value;
+  const invalidHeight = !height && (postureChanged || !!draft.text.trim() || !!character?.height);
+
+  const onSave = async () => {
     const trimmed = name.trim();
-    if (!trimmed || update.isPending) return;
+    if (!trimmed || invalidHeight || update.isPending) return;
     setError(null);
     try {
-      await update.mutateAsync({ id, req: { name: trimmed } });
+      await update.mutateAsync({ id, req: { name: trimmed, ...(postureChanged ? {upright} : {}), ...(heightChanged && height ? { height } : {}) } });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not rename the character');
+      setError(e instanceof Error ? e.message : 'Could not save the character');
     }
   };
 
@@ -128,7 +141,8 @@ export function CharacterDetailPage() {
             <Heading level={1} size="2xl">
               {character.name ?? 'Unnamed character'}
             </Heading>
-            <div className="flex flex-wrap items-end gap-3">
+            <Button onClick={()=>navigate('/sheets/'+id)}>Costumes &amp; sheets</Button>
+            <div className="flex flex-wrap items-start gap-3">
               <div className="flex flex-col gap-1">
                 <Label htmlFor="cname">Name</Label>
                 <Input
@@ -138,16 +152,20 @@ export function CharacterDetailPage() {
                   placeholder="Character name"
                   onChange={(e) => setName(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') void onRename();
+                    if (e.key === 'Enter') void onSave();
                   }}
                 />
               </div>
+              {character.kind !== 'human' && <Button variant="ghost" onClick={()=>{setUpright(!upright);setDraft(heightDraft())}}>{upright ? 'Upright · switch to sitting' : 'Sitting · switch to anthropomorphic'}</Button>}
+              <HeightField kind={upright ? 'human' : character.kind} draft={draft} onChange={setDraft} />
+            </div>
+            <div className="flex flex-wrap gap-3">
               <Button
                 variant="primary"
-                disabled={update.isPending || !name.trim() || name.trim() === character.name}
-                onClick={onRename}
+                disabled={update.isPending || !name.trim() || invalidHeight || (name.trim() === character.name && !heightChanged)}
+                onClick={onSave}
               >
-                {update.isPending ? 'Saving…' : 'Rename'}
+                {update.isPending ? 'Saving…' : 'Save changes'}
               </Button>
               <Button variant="ghost" disabled={update.isPending} onClick={onDelete}>
                 Delete

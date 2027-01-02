@@ -1,3 +1,4 @@
+import { formatHeight } from '@sudobility/characterbuilder_types';
 import { useMemo } from 'react';
 import { useLocalizedNavigate } from '../routing';
 import { useCharacters } from '@sudobility/characterbuilder_client';
@@ -28,6 +29,7 @@ export function CharactersPage() {
         <Heading level={1} size="2xl">
           Characters
         </Heading>
+        <Button variant="ghost" onClick={() => navigate('/sheets')}>Costumes &amp; sheets</Button>
         <Button variant="primary" onClick={() => navigate('/new')}>
           New character
         </Button>
@@ -61,6 +63,7 @@ export function CharactersPage() {
                 <Text as="span" size="sm" className="truncate font-medium">
                   {c.name}
                 </Text>
+                <Text size="sm" className="text-theme-text-secondary">Height · {formatHeight(c.height)}</Text>
               </div>
             ) : (
               <div className="flex flex-col gap-1">
@@ -88,6 +91,7 @@ export function CharactersPage() {
                 <Text as="span" size="sm" className="truncate font-medium">
                   {c.name}
                 </Text>
+                <Text size="sm" className="text-theme-text-secondary">Height · {formatHeight(c.height)}</Text>
               </div>
             )
           }

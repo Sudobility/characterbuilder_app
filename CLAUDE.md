@@ -56,6 +56,14 @@ chrome — **there is no `Shell.tsx`**). Index route: signed-in users redirect t
 - `/sheets`, `/sheets/:characterId` → `SheetStudioPage`.
 - Legacy `/characters`, `/gallery`, `/credits` redirect into `/dashboard/*`;
   `*` → `/`.
+- `/checkout` → `CheckoutPage`: where `characterbuilder_app_rn` on Windows sends a
+  buyer (`?kind=credits&workspace=…&package=…&offering=…`, built by
+  `@sudobility/payments`). It redirects to `/dashboard/credits` with the query
+  kept; `features/credits/CreditStore.tsx` then selects the named workspace (if
+  it is one of the account's) and marks the package. Nothing is bought on arrival.
+  Credits are configured in `features/credits/consumables.ts` with
+  `configureCreditPayments({ keys: { web } })` + `createCreditAdapter()`; no store
+  is named. `tests/checkoutRoute.test.tsx` covers both (run as its header says).
 - `/oauth/authorize` → `OAuthAuthorizePage`: the MCP sign-in approval page
   (`McpAuthorizePage` from `@sudobility/mcp_pages`). The API redirects MCP
   clients to this exact URL, so it is the one route **outside** `/:lang` and the

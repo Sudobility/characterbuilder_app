@@ -3,8 +3,10 @@
  *
  * Mirrors music_app/src/config/initialize.ts: a `ConsumablesApiClient` backed by
  * an authenticated `NetworkClient`, plus `initializeConsumables` with the
- * RevenueCat web adapter (or a stubbed "unconfigured" adapter when no key is
- * set, so a fresh clone does not report a handled failure as a broken one).
+ * credit adapter of `@sudobility/consumables_pages` (RevenueCat Web Billing on
+ * the web, through `@sudobility/payments`), or a stubbed "unconfigured" adapter
+ * when no key is set, so a fresh clone does not report a handled failure as a
+ * broken one.
  *
  * The balance itself comes from the API, not RevenueCat; only purchasing needs
  * the key.
@@ -24,9 +26,10 @@ import {
   type ConsumablesAdapter,
 } from '@sudobility/consumables_client';
 import { EntityClient } from '@sudobility/entity_client';
+import { isPaymentsConfigured } from '@sudobility/payments';
 import {
-  configureConsumablesWebAdapter,
-  createConsumablesWebAdapter,
+  configureCreditPayments,
+  createCreditAdapter,
 } from '@sudobility/consumables_pages';
 import type {
   NetworkClient,
@@ -236,10 +239,11 @@ export function initConsumables(getToken: () => Promise<string | null>): void {
   // Routes are served under /api/v1; the consumables client prefixes its own
   // paths, the entity client is given the full base.
   entityClient = new EntityClient({ baseUrl: `${API_URL}/api/v1`, networkClient });
-  if (REVENUECAT_WEB_KEY) configureConsumablesWebAdapter(REVENUECAT_WEB_KEY);
+  configureCreditPayments({ keys: { web: REVENUECAT_WEB_KEY } });
   initializeConsumables({
-    adapter: REVENUECAT_WEB_KEY
-      ? createConsumablesWebAdapter()
+    // Nothing to sell without the key.
+    adapter: isPaymentsConfigured()
+      ? createCreditAdapter()
       : unconfiguredPurchasing(),
     apiClient,
   });

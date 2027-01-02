@@ -1,7 +1,14 @@
+import { refreshConsumablesBalance } from '@sudobility/consumables_client';
+import { CostumeStudio } from '@sudobility/characterbuilder_ui';
+import { useStudio, fileToDownscaledDataUrl } from '@sudobility/characterbuilder_lib';
+
+import { HeightField } from '../components/HeightField';
+import { heightDraft, readHeight } from '@sudobility/characterbuilder_types';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   isInsufficientCredits,
+  useCharacter,
   useCharacters,
   useGenerateSheet,
   useGeneration,
@@ -45,7 +52,46 @@ import {
  */
 const NO_CHARACTER = '__none__';
 
-export function SheetStudioPage() {
+function pickStudioPhoto(): Promise<string|null> {
+  return new Promise((resolve,reject)=>{
+    const input=document.createElement('input')
+    input.type='file'
+    input.accept='image/*'
+    input.oncancel=()=>resolve(null)
+    input.onchange=()=>{
+      const file=input.files?.[0]
+      if(file)fileToDownscaledDataUrl(file,2048).then(resolve,reject)
+      else resolve(null)
+    }
+    input.click()
+  })
+}
+
+export function SheetStudioPage(){
+ const {characterId}=useParams()
+ const studio=useStudio()
+ useEffect(()=>{if(!studio.busy)void refreshConsumablesBalance().catch(()=>{})},[studio.busy])
+ const [legacy,setLegacy]=useState(false)
+ const move=useRef<((to:number)=>void)|undefined>(undefined)
+ return <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 pb-16">
+ <div className="flex flex-wrap items-center justify-between gap-3"><Heading level={1} size="3xl">Costumes & sheets</Heading>
+ <Button variant="ghost" onClick={()=>setLegacy(!legacy)}>{legacy?'Open wardrobe':'Classic sheet studio'}</Button></div>
+ {legacy?<ClassicStudio/>:<CostumeStudio studio={studio} initialCharacter={characterId} upload={pickStudioPhoto}
+ download={async(url,name)=>{
+ const link=document.createElement('a')
+ const blob=await (await fetch(url)).blob()
+ link.href=URL.createObjectURL(blob);link.download=name;link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+ }}
+ portrait={id=><ImageTile imageId={id} alt="Front reference"/>}
+ drag={(i,onMove)=><span draggable aria-label="Drag to reorder" className="cursor-grab px-4 py-3 text-xl"
+ onDragStart={e=>{move.current=onMove;e.dataTransfer.setData('text/plain',String(i))}}
+ onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();move.current?.(i);move.current=undefined}}
+ onDragEnd={()=>{move.current=undefined}}>⠿</span>}/>}
+ </div>
+}
+
+function ClassicStudio() {
   const { characterId: routeCharId } = useParams();
   const { data: chars } = useCharacters();
   const [headImageId, setHeadImageId] = useState<string | null>(null);
@@ -240,7 +286,13 @@ function BodyStage({
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
-  const [heightCm, setHeightCm] = useState('');
+  const { data: owner } = useCharacter(characterId);
+  const [draft, setDraft] = useState(() => heightDraft());
+  useEffect(() => {
+    setDraft(heightDraft(owner?.height));
+  }, [characterId, owner?.height?.unit, owner?.height?.value]);
+  const height = readHeight(draft);
+  const invalidHeight = !height && (!!draft.text.trim() || !!owner?.height);
   const [weightKg, setWeightKg] = useState('');
   const [bodyShape, setBodyShape] = useState('auto');
   const [muscle, setMuscle] = useState('auto');
@@ -254,7 +306,7 @@ function BodyStage({
       ...(characterId ? { characterId } : {}),
       sourceImageId: sourceId,
       body: {
-        ...(heightCm ? { heightCm: Number(heightCm) } : {}),
+        ...(height ? { height } : {}),
         ...(weightKg ? { weightKg: Number(weightKg) } : {}),
         ...(bodyShape !== 'auto' ? { bodyShape: bodyShape as never } : {}),
         ...(muscle !== 'auto' ? { muscle: muscle as never } : {}),
@@ -275,7 +327,7 @@ function BodyStage({
       <div className="flex flex-col gap-4">
         <SourcePreview label="Building from this head" imageId={sourceId} />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <NumberField label="Height (cm)" value={heightCm} onChange={setHeightCm} />
+          <HeightField kind={owner?.upright ? 'human' : owner?.kind ?? 'human'} draft={draft} onChange={setDraft} />
           <NumberField label="Weight (kg)" value={weightKg} onChange={setWeightKg} />
           <StageSelect label="Body shape" value={bodyShape} options={BODY_SHAPES} onChange={setBodyShape} />
           <StageSelect label="Muscle" value={muscle} options={MUSCLE_LEVELS} onChange={setMuscle} />
@@ -283,7 +335,7 @@ function BodyStage({
         </div>
         <GenerateRow
           label="Generate body sheet"
-          disabled={!sourceId}
+          disabled={!sourceId || invalidHeight}
           stage={stage}
           onGenerate={generate}
         />
